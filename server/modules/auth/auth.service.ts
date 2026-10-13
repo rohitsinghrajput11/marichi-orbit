@@ -1,0 +1,291 @@
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { generateSecret, generateURI, verifySync } from "otplib";
+import { JWT_SECRET } from "../../middleware/auth.middleware.js";
+import { HttpError } from "../../middleware/error.middleware.js";
+import { recordAudit } from "../audit/audit.service.js";
+import { sendEmail } from "../notifications/notification.service.js";
+import { Organization } from "../organizations/organization.model.js";
+import { RoleBinding } from "../roles/role-binding.model.js";
+import { User } from "../users/user.model.js";
+import { AuthToken } from "./auth-token.model.js";
+import { Session } from "./session.model.js";
+
+const ACCESS_TOKEN_TTL = "15m";
+const SESSION_HOURS = 12;
+const MAX_FAILED_LOGINS = 5;
+const LOCK_MINUTES = 15;
+const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:5173";
+const ENCRYPTION_KEY = createHash("sha256").update(process.env.MFA_ENCRYPTION_KEY ?? JWT_SECRET).digest();
+
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+const newToken = () => randomBytes(32).toString("base64url");
+
+function encrypt(text: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
+  const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+}
+
+function decrypt(payload: string) {
+  const [iv, tag, data] = payload.split(".");
+  const decipher = createDecipheriv("aes-256-gcm", ENCRYPTION_KEY, Buffer.from(iv!, "base64"));
+  decipher.setAuthTag(Buffer.from(tag!, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data!, "base64")), decipher.final()]).toString("utf8");
+}
+
+export function validatePassword(password: string) {
+  if (password.length < 12) throw new HttpError(400, "Password must be at least 12 characters");
+}
+
+export async function createSession(user: any, ip?: string, userAgent?: string) {
+  const org = await Organization.findById(user.orgId).lean();
+  const refreshToken = newToken();
+  const session = await Session.create({
+    userId: user._id,
+    refreshTokenHash: hashToken(refreshToken),
+    idleTimeoutMinutes: org?.sessionIdleTimeoutMinutes ?? 30,
+    expiresAt: new Date(Date.now() + SESSION_HOURS * 60 * 60 * 1000),
+    ip,
+    userAgent,
+  });
+  const accessToken = jwt.sign({ sub: user._id.toString(), sid: session._id.toString(), type: "access" }, JWT_SECRET, {
+    expiresIn: ACCESS_TOKEN_TTL,
+  });
+  user.lastLoginAt = new Date();
+  await User.updateOne({ _id: user._id }, { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null });
+  return { accessToken, refreshToken, expiresIn: 900 };
+}
+
+async function requiresMfa(user: any) {
+  const org = await Organization.findById(user.orgId).lean();
+  const bindings = await RoleBinding.find({ userId: user._id, status: "active" }).populate("roleId").lean();
+  const codes = bindings.map((b: any) => b.roleId?.baseRoleCode);
+  return codes.some((code) => (org?.mfaRequiredRoles ?? []).includes(code));
+}
+
+async function createMfaToken(userId: any) {
+  const token = newToken();
+  await AuthToken.create({
+    userId,
+    purpose: "mfa_login",
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  });
+  return token;
+}
+
+export async function login(email: string, password: string, ip?: string, userAgent?: string) {
+  const user = await User.findOne({ email: email.toLowerCase() }).select("+password");
+  if (!user || !user.password) throw new HttpError(401, "Invalid email or password");
+
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    throw new HttpError(423, "Account locked due to failed login attempts. Try again later.");
+  }
+
+  const valid = await bcrypt.compare(password, user.password);
+  if (!valid) {
+    user.failedLoginCount += 1;
+    if (user.failedLoginCount >= MAX_FAILED_LOGINS) {
+      user.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
+      user.failedLoginCount = 0;
+    }
+    await user.save();
+    await recordAudit({ orgId: user.orgId, action: "auth.login_failed", entityType: "User", entityId: user._id, ...(ip ? { ip } : {}) });
+    throw new HttpError(401, "Invalid email or password");
+  }
+
+  if (user.status !== "active") throw new HttpError(403, "Account is not active");
+
+  if (user.mfaEnabled) {
+    return { mfaRequired: true, mfaToken: await createMfaToken(user._id) };
+  }
+  if (await requiresMfa(user)) {
+    return { mfaSetupRequired: true, mfaToken: await createMfaToken(user._id) };
+  }
+
+  await recordAudit({ orgId: user.orgId, action: "auth.login", entityType: "User", entityId: user._id, ...(ip ? { ip } : {}) });
+  return createSession(user, ip, userAgent);
+}
+
+async function consumeMfaToken(mfaToken: string) {
+  const record = await AuthToken.findOne({ tokenHash: hashToken(mfaToken), purpose: "mfa_login", usedAt: null });
+  if (!record || record.expiresAt < new Date() || record.attempts >= 5) throw new HttpError(401, "MFA session expired");
+  return record;
+}
+
+function checkTotp(secret: string, code: string) {
+  if (!/^\d{6}$/.test(code)) return false;
+  return verifySync({ secret, token: code, epochTolerance: 30 }).valid;
+}
+
+export async function verifyMfaLogin(mfaToken: string, code: string, ip?: string, userAgent?: string) {
+  const record = await consumeMfaToken(mfaToken);
+  const user = await User.findById(record.userId).select("+mfaSecret +mfaRecoveryCodes");
+  if (!user || !user.mfaEnabled || !user.mfaSecret) throw new HttpError(401, "MFA not enabled");
+
+  let valid = checkTotp(decrypt(user.mfaSecret), code);
+  if (!valid) {
+    const codeHash = hashToken(code.trim().toLowerCase());
+    if (user.mfaRecoveryCodes?.includes(codeHash)) {
+      user.mfaRecoveryCodes = user.mfaRecoveryCodes.filter((c) => c !== codeHash);
+      await user.save();
+      await recordAudit({ orgId: user.orgId, action: "auth.recovery_code_used", entityType: "User", entityId: user._id });
+      valid = true;
+    }
+  }
+  if (!valid) {
+    record.attempts += 1;
+    await record.save();
+    throw new HttpError(401, "Invalid code");
+  }
+
+  record.usedAt = new Date();
+  await record.save();
+  await recordAudit({ orgId: user.orgId, action: "auth.login", entityType: "User", entityId: user._id, metadata: { mfa: true }, ...(ip ? { ip } : {}) });
+  return createSession(user, ip, userAgent);
+}
+
+async function resolveMfaUser(userId?: string, mfaToken?: string) {
+  if (userId) return User.findById(userId).select("+mfaSecret");
+  if (!mfaToken) throw new HttpError(401, "Authentication required");
+  const record = await consumeMfaToken(mfaToken);
+  return User.findById(record.userId).select("+mfaSecret");
+}
+
+export async function setupMfa(userId?: string, mfaToken?: string) {
+  const user = await resolveMfaUser(userId, mfaToken);
+  if (!user) throw new HttpError(404, "User not found");
+  if (user.mfaEnabled) throw new HttpError(409, "MFA is already enabled");
+  const secret = generateSecret();
+  user.mfaSecret = encrypt(secret);
+  await user.save();
+  return { secret, otpauthUrl: generateURI({ issuer: "Marichi Orbit", label: user.email, secret }) };
+}
+
+export async function enableMfa(code: string, userId?: string, mfaToken?: string, ip?: string, userAgent?: string) {
+  const user = await resolveMfaUser(userId, mfaToken);
+  if (!user || !user.mfaSecret) throw new HttpError(400, "Run MFA setup first");
+  if (!checkTotp(decrypt(user.mfaSecret), code)) throw new HttpError(400, "Invalid code");
+
+  const recoveryCodes = Array.from({ length: 8 }, () => randomBytes(5).toString("hex"));
+  user.mfaEnabled = true;
+  user.mfaRecoveryCodes = recoveryCodes.map((c) => hashToken(c));
+  await user.save();
+  await recordAudit({ orgId: user.orgId, action: "auth.mfa_enabled", entityType: "User", entityId: user._id });
+
+  if (mfaToken) {
+    await AuthToken.updateOne({ tokenHash: hashToken(mfaToken) }, { usedAt: new Date() });
+    return { recoveryCodes, ...(await createSession(user, ip, userAgent)) };
+  }
+  return { recoveryCodes };
+}
+
+export async function disableMfa(userId: string, code: string) {
+  const user = await User.findById(userId).select("+mfaSecret");
+  if (!user || !user.mfaEnabled || !user.mfaSecret) throw new HttpError(400, "MFA is not enabled");
+  if (!checkTotp(decrypt(user.mfaSecret), code)) throw new HttpError(400, "Invalid code");
+  if (await requiresMfa(user)) throw new HttpError(403, "Your role requires two-factor authentication");
+  await User.updateOne({ _id: user._id }, { mfaEnabled: false, $unset: { mfaSecret: 1, mfaRecoveryCodes: 1 } });
+  await recordAudit({ orgId: user.orgId, action: "auth.mfa_disabled", entityType: "User", entityId: user._id });
+}
+
+export async function refresh(refreshToken: string) {
+  const session = await Session.findOne({ refreshTokenHash: hashToken(refreshToken) });
+  if (!session || session.revokedAt || session.expiresAt < new Date()) throw new HttpError(401, "Session expired");
+  if (session.lastActivityAt < new Date(Date.now() - session.idleTimeoutMinutes * 60 * 1000)) {
+    session.revokedAt = new Date();
+    await session.save();
+    throw new HttpError(401, "Session timed out");
+  }
+  const user = await User.findById(session.userId);
+  if (!user || user.status !== "active") throw new HttpError(401, "Account is not active");
+
+  const newRefreshToken = newToken();
+  session.refreshTokenHash = hashToken(newRefreshToken);
+  session.lastActivityAt = new Date();
+  await session.save();
+  const accessToken = jwt.sign({ sub: user._id.toString(), sid: session._id.toString(), type: "access" }, JWT_SECRET, {
+    expiresIn: ACCESS_TOKEN_TTL,
+  });
+  return { accessToken, refreshToken: newRefreshToken, expiresIn: 900 };
+}
+
+export async function logout(sessionId: string) {
+  await Session.updateOne({ _id: sessionId }, { revokedAt: new Date() });
+}
+
+export async function revokeAllSessions(userId: any) {
+  await Session.updateMany({ userId, revokedAt: null }, { revokedAt: new Date() });
+}
+
+export async function createUserToken(userId: any, purpose: "invitation" | "password_reset", minutes: number) {
+  const token = newToken();
+  await AuthToken.create({ userId, purpose, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + minutes * 60 * 1000) });
+  return token;
+}
+
+async function useToken(token: string, purpose: "invitation" | "password_reset") {
+  const record = await AuthToken.findOneAndUpdate(
+    { tokenHash: hashToken(token), purpose, usedAt: null, expiresAt: { $gt: new Date() } },
+    { usedAt: new Date() },
+    { returnDocument: "after" }
+  );
+  if (!record) throw new HttpError(400, "Invalid or expired token");
+  return record;
+}
+
+export async function forgotPassword(email: string) {
+  const user = await User.findOne({ email: email.toLowerCase(), status: "active" });
+  if (!user) return;
+  const token = await createUserToken(user._id, "password_reset", 30);
+  await sendEmail(user.email, "Reset your Marichi Orbit password", `${APP_URL}/reset-password?token=${token}`);
+  await recordAudit({ orgId: user.orgId, action: "auth.password_reset_requested", entityType: "User", entityId: user._id });
+}
+
+export async function resetPassword(token: string, password: string) {
+  validatePassword(password);
+  const record = await useToken(token, "password_reset");
+  const user = await User.findById(record.userId);
+  if (!user) throw new HttpError(400, "Invalid token");
+  await User.updateOne({ _id: user._id }, { password: await bcrypt.hash(password, 12), failedLoginCount: 0, lockedUntil: null });
+  await revokeAllSessions(user._id);
+  await recordAudit({ orgId: user.orgId, action: "auth.password_reset", entityType: "User", entityId: user._id });
+}
+
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  validatePassword(newPassword);
+  const user = await User.findById(userId).select("+password");
+  if (!user || !user.password || !(await bcrypt.compare(currentPassword, user.password))) {
+    throw new HttpError(400, "Current password is incorrect");
+  }
+  user.password = await bcrypt.hash(newPassword, 12);
+  await user.save();
+  await recordAudit({ orgId: user.orgId, action: "auth.password_changed", entityType: "User", entityId: user._id });
+}
+
+export async function acceptInvitation(token: string, password: string, name?: string) {
+  validatePassword(password);
+  const record = await useToken(token, "invitation");
+  const user = await User.findById(record.userId);
+  if (!user || user.status !== "invited") throw new HttpError(400, "Invitation is no longer valid");
+  user.password = await bcrypt.hash(password, 12);
+  user.status = "active";
+  if (name) user.name = name;
+  await user.save();
+  await recordAudit({ orgId: user.orgId, action: "user.invitation_accepted", entityType: "User", entityId: user._id });
+  return { email: user.email, mfaSetupRequired: await requiresMfa(user) };
+}
+
+export function ssoStart(provider: string) {
+  const configured =
+    provider === "google"
+      ? process.env.SSO_GOOGLE_CLIENT_ID && process.env.SSO_GOOGLE_CLIENT_SECRET
+      : process.env.SSO_MICROSOFT_CLIENT_ID && process.env.SSO_MICROSOFT_CLIENT_SECRET && process.env.SSO_MICROSOFT_TENANT_ID;
+  if (!configured) {
+    throw new HttpError(501, `SSO provider '${provider}' is not configured. See README for the required environment variables.`);
+  }
+  throw new HttpError(501, `SSO provider '${provider}' credentials are set but the OIDC callback is not implemented yet.`);
+}

@@ -1,0 +1,22 @@
+import type { Request, Response } from "express";
+import * as clientService from "./client.service.js";
+
+export async function listClients(req: Request, res: Response) {
+  res.json(await clientService.listClients(req.user!, req.validatedQuery));
+}
+
+export async function getClient(req: Request, res: Response) {
+  res.json(await clientService.getClient(req.user!, String(req.params.clientId)));
+}
+
+export async function createClient(req: Request, res: Response) {
+  res.status(201).json(await clientService.createClient(req.user!, req.body));
+}
+
+export async function updateClient(req: Request, res: Response) {
+  res.json(await clientService.updateClient(req.user!, String(req.params.clientId), req.body));
+}
+
+export async function deactivateClient(req: Request, res: Response) {
+  res.json(await clientService.deactivateClient(req.user!, String(req.params.clientId)));
+}

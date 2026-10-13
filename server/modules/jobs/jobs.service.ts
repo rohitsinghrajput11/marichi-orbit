@@ -1,0 +1,123 @@
+import { recordAudit } from "../audit/audit.service.js";
+import { revokeAllSessions } from "../auth/auth.service.js";
+import { checkBudgetAlerts } from "../finance/finance.service.js";
+import { notify } from "../notifications/notification.service.js";
+import { Organization } from "../organizations/organization.model.js";
+import { Project } from "../projects/project.model.js";
+import { RoleBinding } from "../roles/role-binding.model.js";
+import { TimeLog } from "../time-logs/time-log.model.js";
+import { User } from "../users/user.model.js";
+import { WorkItem } from "../work-items/work-item.model.js";
+
+const DAY = 24 * 60 * 60 * 1000;
+const OPEN = { $nin: ["done", "cancelled", "accepted"] };
+
+export async function dailyDigest() {
+  const projects = await Project.find({ status: { $in: ["planned", "active", "on_hold"] }, projectManagerId: { $ne: null } }).lean();
+  const byManager = new Map<string, string[]>();
+  for (const project of projects) {
+    const [overdue, blocked, pendingTime] = await Promise.all([
+      WorkItem.countDocuments({ projectId: project._id, archivedAt: null, status: OPEN, dueDate: { $lt: new Date() } }),
+      WorkItem.countDocuments({ projectId: project._id, archivedAt: null, status: "blocked" }),
+      TimeLog.countDocuments({ projectId: project._id, status: "submitted" }),
+    ]);
+    const alerts = project.serviceDetails?.alertsSent?.length ? ` budget alert ${Math.max(...project.serviceDetails.alertsSent)}%` : "";
+    if (overdue + blocked + pendingTime === 0 && !alerts) continue;
+    const key = project.projectManagerId!.toString();
+    byManager.set(key, [...(byManager.get(key) ?? []), `${project.code}: ${overdue} overdue, ${blocked} blocked, ${pendingTime} time entries to approve${alerts}`]);
+  }
+  for (const [managerId, lines] of byManager) {
+    const manager = await User.findById(managerId).lean();
+    if (!manager) continue;
+    await notify({ userIds: [managerId], orgId: manager.orgId, type: "overdue", title: "Daily project digest", message: lines.join("\n") });
+  }
+  return byManager.size;
+}
+
+export async function timesheetReminders() {
+  const orgs = await Organization.find({}).select("_id").lean();
+  let reminded = 0;
+  for (const org of orgs) {
+    const users = await User.find({ orgId: org._id, status: "active" }).select("_id").lean();
+    const since = new Date(Date.now() - 7 * DAY);
+    const pending = await TimeLog.distinct("userId", { orgId: org._id, status: { $in: ["draft", "rejected"] }, date: { $gte: since } });
+    const pendingIds = new Set(pending.map(String));
+    const targets = users.filter((u) => pendingIds.has(u._id.toString())).map((u) => u._id);
+    await notify({ userIds: targets, orgId: org._id, type: "general", title: "Reminder: submit your weekly timesheet" });
+    reminded += targets.length;
+  }
+  return reminded;
+}
+
+export async function expiryWarnings() {
+  const soon = new Date(Date.now() + 14 * DAY);
+  const bindings = await RoleBinding.find({ status: "active", roleCode: { $in: ["CT", "CL", "GU"] }, expiresAt: { $gt: new Date(), $lte: soon } }).lean();
+  for (const binding of bindings) {
+    const project = binding.projectId ? await Project.findById(binding.projectId).lean() : null;
+    if (!project?.projectManagerId) continue;
+    const user = await User.findById(binding.userId).select("name").lean();
+    await notify({
+      userIds: [project.projectManagerId],
+      orgId: binding.orgId,
+      type: "general",
+      title: `${user?.name}'s ${binding.roleCode} access to ${project.code} expires on ${binding.expiresAt!.toISOString().slice(0, 10)}`,
+      entityType: "RoleBinding",
+      entityId: binding._id,
+      projectId: project._id,
+    });
+  }
+  return bindings.length;
+}
+
+export async function expireBindings() {
+  const expired = await RoleBinding.find({ status: "active", expiresAt: { $lte: new Date() } }).lean();
+  for (const binding of expired) {
+    await RoleBinding.updateOne({ _id: binding._id }, { status: "revoked", revokedAt: new Date(), reason: "expired" });
+    await recordAudit({ orgId: binding.orgId, action: "binding.expired", entityType: "RoleBinding", entityId: binding._id, projectId: binding.projectId });
+  }
+  return expired.length;
+}
+
+export async function suspendDormantAccounts() {
+  let suspended = 0;
+  for (const [isExternal, days] of [[false, 60], [true, 30]] as const) {
+    const cutoff = new Date(Date.now() - days * DAY);
+    const users = await User.find({ status: "active", isExternal, lastLoginAt: { $lt: cutoff } }).lean();
+    for (const user of users) {
+      await User.updateOne({ _id: user._id }, { status: "suspended" });
+      await revokeAllSessions(user._id);
+      await recordAudit({ orgId: user.orgId, action: "user.suspended", entityType: "User", entityId: user._id, metadata: { reason: `dormant for ${days} days` } });
+      suspended += 1;
+    }
+  }
+  return suspended;
+}
+
+export async function budgetChecks() {
+  const projects = await Project.find({ type: "service", status: { $in: ["active", "on_hold"] } }).select("_id").lean();
+  for (const project of projects) await checkBudgetAlerts(project._id);
+  return projects.length;
+}
+
+let lastDailyRun = "";
+
+export function startJobs() {
+  const run = async () => {
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    if (now.getUTCHours() < 3 || lastDailyRun === today) return;
+    lastDailyRun = today;
+    try {
+      await expireBindings();
+      await expiryWarnings();
+      await suspendDormantAccounts();
+      await budgetChecks();
+      await dailyDigest();
+      if (now.getUTCDay() === 5) await timesheetReminders();
+    } catch (err) {
+      console.error("Scheduled job failed", err);
+    }
+  };
+  setInterval(run, 60 * 60 * 1000).unref();
+  run();
+}
