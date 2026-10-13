@@ -1,0 +1,233 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useState } from "react";
+import { BoardTab } from "@/components/project/board-tab";
+import { BudgetTab } from "@/components/project/budget-tab";
+import { ChangeRequestsTab } from "@/components/project/change-requests-tab";
+import { FilesTab } from "@/components/project/files-tab";
+import { IssuesTab } from "@/components/project/issues-tab";
+import { MembersTab } from "@/components/project/members-tab";
+import { MilestonesTab } from "@/components/project/milestones-tab";
+import { HealthBadge, OverviewTab } from "@/components/project/overview-tab";
+import { ReleasesTab } from "@/components/project/releases-tab";
+import { RisksTab } from "@/components/project/risks-tab";
+import { SprintsTab } from "@/components/project/sprints-tab";
+import { StatusReportsTab } from "@/components/project/status-reports-tab";
+import { TimeTab } from "@/components/project/time-tab";
+import { WorkItemsTab } from "@/components/project/work-items-tab";
+import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, toDateInput } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { HEALTH, PRIORITIES, type Project } from "@/lib/types";
+import { useAction, useApi } from "@/lib/use-api";
+
+const TRANSITIONS: Record<string, string[]> = {
+  draft: ["planned", "cancelled"],
+  planned: ["draft", "active", "on_hold", "cancelled"],
+  active: ["on_hold", "completed", "cancelled"],
+  on_hold: ["active", "cancelled"],
+  completed: ["active"],
+  cancelled: [],
+  archived: [],
+};
+
+const PRODUCT_TABS = ["overview", "work_items", "board", "sprints", "milestones", "releases", "risks", "issues", "members", "files", "time", "budget", "status_reports"];
+const SERVICE_TABS = ["overview", "work_items", "milestones", "change_requests", "risks", "issues", "members", "files", "time", "budget", "status_reports"];
+
+const TAB_COMPONENTS: Record<string, (props: { project: Project }) => React.ReactNode> = {
+  overview: OverviewTab,
+  work_items: WorkItemsTab,
+  board: BoardTab,
+  sprints: SprintsTab,
+  milestones: MilestonesTab,
+  releases: ReleasesTab,
+  change_requests: ChangeRequestsTab,
+  risks: RisksTab,
+  issues: IssuesTab,
+  members: MembersTab,
+  files: FilesTab,
+  time: TimeTab,
+  budget: BudgetTab,
+  status_reports: StatusReportsTab,
+};
+
+const TAB_LABELS: Record<string, string> = { work_items: "Work items", change_requests: "Change requests", status_reports: "Status reports" };
+
+export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+  const { me } = useAuth();
+  const { data: project, error, loading, setData } = useApi<Project>(`/projects/${id}`);
+  const [tab, setTab] = useState("overview");
+  const [editing, setEditing] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const action = useAction();
+
+  if (loading && !project) return <Spinner />;
+  if (error && !project) return <ErrorText error={error} />;
+  if (!project) return null;
+
+  const limited = !project.status;
+  const internal = !me?.user.isExternal;
+  const archived = project.status === "archived";
+  const tabs = (project.type === "product" ? PRODUCT_TABS : SERVICE_TABS).filter((t) => internal || !["budget", "time"].includes(t));
+  const Current = TAB_COMPONENTS[tab] ?? OverviewTab;
+
+  const toggleArchive = () => {
+    if (!confirm(archived ? "Unarchive this project?" : "Archive this project? It will be hidden from the default list.")) return;
+    action.run(async () => setData(await api<Project>(`/projects/${id}/${archived ? "unarchive" : "archive"}`, { method: "POST" })));
+  };
+
+  return (
+    <div>
+      <div className="mb-1 text-muted">
+        <Link href="/projects" className="hover:text-foreground">
+          Projects
+        </Link>{" "}
+        / <span className="font-mono text-xs">{project.code}</span>
+      </div>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">{project.name}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone={project.type === "product" ? "blue" : "amber"}>{project.type}</Badge>
+            {project.status && <Badge>{project.status}</Badge>}
+            {project.health?.status && <HealthBadge status={project.health.status} />}
+            {project.priority && <Badge>{project.priority}</Badge>}
+            {project.summary && (
+              <span className="text-xs text-muted">
+                {project.summary.openItems} open · {project.summary.overdueItems} overdue · {project.summary.milestones} milestones
+              </span>
+            )}
+          </div>
+        </div>
+        {internal && !limited && (
+          <div className="flex gap-2">
+            {!archived && (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setCloning(true)}>
+              Clone
+            </Button>
+            <Button variant="secondary" onClick={toggleArchive} disabled={action.busy}>
+              {archived ? "Unarchive" : "Archive"}
+            </Button>
+          </div>
+        )}
+      </div>
+      <ErrorText error={action.error} />
+
+      <Tabs tabs={tabs.map((t) => ({ value: t, label: TAB_LABELS[t] ?? t.charAt(0).toUpperCase() + t.slice(1) }))} value={tab} onChange={setTab} />
+      <Current key={`${tab}-${project._id}`} project={project} />
+
+      {editing && <EditProjectModal project={project} onClose={() => setEditing(false)} onSaved={(p) => setData({ ...project, ...p })} />}
+      {cloning && <CloneModal project={project} onClose={() => setCloning(false)} onCloned={(p) => router.push(`/projects/${p._id}`)} />}
+    </div>
+  );
+}
+
+function EditProjectModal({ project, onClose, onSaved }: { project: Project; onClose: () => void; onSaved: (p: Project) => void }) {
+  const { busy, error, run } = useAction();
+  const [form, setForm] = useState({
+    name: project.name,
+    description: project.description ?? "",
+    priority: project.priority ?? "",
+    startDate: toDateInput(project.startDate),
+    dueDate: toDateInput(project.dueDate),
+    status: project.status,
+    health: project.health?.status ?? "",
+    healthReason: project.health?.reason ?? "",
+  });
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const body: Record<string, unknown> = {
+        name: form.name,
+        description: form.description,
+        priority: form.priority || undefined,
+        startDate: form.startDate || undefined,
+        dueDate: form.dueDate || undefined,
+      };
+      if (form.status !== project.status) body.status = form.status;
+      if (form.health && (form.health !== project.health?.status || form.healthReason !== (project.health?.reason ?? ""))) {
+        body.health = { status: form.health, reason: form.healthReason || undefined };
+      }
+      onSaved(await api<Project>(`/projects/${project._id}`, { method: "PATCH", body }));
+      onClose();
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Edit project" wide>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name">
+          <Input value={form.name} onChange={set("name")} required />
+        </Field>
+        <Field label="Description">
+          <Textarea value={form.description} onChange={set("description")} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Status">
+            <Select value={form.status} onChange={set("status")} options={[project.status, ...(TRANSITIONS[project.status] ?? [])]} />
+          </Field>
+          <Field label="Priority">
+            <Select value={form.priority} onChange={set("priority")} options={PRIORITIES} placeholder="—" />
+          </Field>
+          <Field label="Start date">
+            <Input type="date" value={form.startDate} onChange={set("startDate")} />
+          </Field>
+          <Field label="Due date">
+            <Input type="date" value={form.dueDate} onChange={set("dueDate")} />
+          </Field>
+          <Field label="Health">
+            <Select value={form.health} onChange={set("health")} options={HEALTH} placeholder="Not set" />
+          </Field>
+          <Field label="Health reason">
+            <Input value={form.healthReason} onChange={set("healthReason")} disabled={!form.health} />
+          </Field>
+        </div>
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CloneModal({ project, onClose, onCloned }: { project: Project; onClose: () => void; onCloned: (p: Project) => void }) {
+  const { busy, error, run } = useAction();
+  const [name, setName] = useState(`${project.name} (copy)`);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => onCloned(await api<Project>(`/projects/${project._id}/clone`, { body: { name } })));
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Clone project">
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-muted">Copies milestones and work items (not client requests) into a new draft project.</p>
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        </Field>
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy}>{busy ? "Cloning…" : "Clone"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

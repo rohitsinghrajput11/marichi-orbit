@@ -1,0 +1,150 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Badge, Card, ErrorText, Spinner, Stat, formatDate, formatDateTime, formatMoney, labelize } from "@/components/ui";
+import { money } from "@/lib/api";
+import { WORK_ITEM_STATUSES, type Client, type Progress, type Project } from "@/lib/types";
+import { useApi } from "@/lib/use-api";
+
+type Summary = {
+  progress: Progress;
+  statusBreakdown: Record<string, number>;
+  milestones: { _id: string; name: string; kind: string; dueDate?: string; status: string; completion: number }[];
+  health?: { status: string; reason?: string; updatedAt?: string };
+  openRisks?: number;
+};
+
+export function ProgressBar({ percent, className }: { percent: number; className?: string }) {
+  const value = Math.max(0, Math.min(100, percent));
+  return (
+    <div className={`h-2 w-full overflow-hidden rounded-full bg-surface-2 ${className ?? ""}`}>
+      <div className={`h-full rounded-full ${value === 100 ? "bg-success" : "bg-primary"}`} style={{ width: `${value}%` }} />
+    </div>
+  );
+}
+
+export function HealthBadge({ status }: { status: string }) {
+  return <Badge tone={status === "on_track" ? "green" : status === "at_risk" ? "amber" : "red"}>{status}</Badge>;
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-1.5">
+      <span className="text-muted">{label}</span>
+      <span className="text-right">{children || "—"}</span>
+    </div>
+  );
+}
+
+export function OverviewTab({ project }: { project: Project }) {
+  const { data, error, loading } = useApi<Summary>(`/reports/projects/${project._id}/summary`);
+  const client = useApi<Client>(project.clientId ? `/clients/${project.clientId}` : null);
+
+  if (loading) return <Spinner />;
+  if (error) return <ErrorText error={error} />;
+  if (!data) return null;
+
+  const breakdown = [...WORK_ITEM_STATUSES, "submitted_to_client", "accepted"].filter((s) => data.statusBreakdown[s]);
+  const breakdownTotal = breakdown.reduce((sum, s) => sum + data.statusBreakdown[s], 0);
+  const sd = project.serviceDetails;
+  const pd = project.productDetails;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Completion" value={`${data.progress.percent}%`} sub={`${data.progress.done} of ${data.progress.total} items done`} />
+        <Stat label="Overdue" value={data.progress.overdue} sub="open items past due" />
+        <Stat label="Blocked" value={data.progress.blocked} />
+        <Stat label="Open risks" value={data.openRisks ?? "—"} />
+      </div>
+
+      <Card className="p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="font-medium">Progress</span>
+          <span className="text-muted tabular-nums">{data.progress.percent}%</span>
+        </div>
+        <ProgressBar percent={data.progress.percent} />
+        {breakdownTotal > 0 && (
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+            {breakdown.map((s) => (
+              <div key={s} className="flex items-center gap-2">
+                <Badge>{s}</Badge>
+                <span className="tabular-nums">{data.statusBreakdown[s]}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card className="p-4">
+          <h3 className="mb-3 font-medium">Milestones</h3>
+          {data.milestones.length === 0 ? (
+            <p className="text-muted">No milestones yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {data.milestones.map((m) => (
+                <div key={m._id}>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {m.name} {m.kind === "phase" && <span className="text-xs text-muted">(phase)</span>}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
+                      {formatDate(m.dueDate)} <Badge>{m.status}</Badge>
+                    </span>
+                  </div>
+                  <ProgressBar percent={m.completion} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <div className="space-y-5">
+          {data.health && (
+            <Card className="p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="font-medium">Health</h3>
+                <HealthBadge status={data.health.status} />
+              </div>
+              <p className={data.health.reason ? "" : "text-muted"}>{data.health.reason || "No reason recorded."}</p>
+              {data.health.updatedAt && <p className="mt-1 text-xs text-muted">Updated {formatDateTime(data.health.updatedAt)}</p>}
+            </Card>
+          )}
+
+          <Card className="p-4">
+            <h3 className="mb-2 font-medium">Details</h3>
+            <div className="divide-y">
+              <Detail label="Priority">{project.priority && labelize(project.priority)}</Detail>
+              <Detail label="Start date">{formatDate(project.startDate)}</Detail>
+              <Detail label="Due date">{formatDate(project.dueDate)}</Detail>
+              {project.type === "service" ? (
+                <>
+                  <Detail label="Client">{client.data?.name}</Detail>
+                  <Detail label="SOW">{sd?.sowId}</Detail>
+                  <Detail label="Billing model">{sd?.billingModel && labelize(sd.billingModel)}</Detail>
+                  {sd?.contractValue !== undefined && <Detail label="Contract value">{formatMoney(money(sd.contractValue), sd.currency ?? "USD")}</Detail>}
+                  {sd?.budgetHours !== undefined && <Detail label="Budget hours">{sd.budgetHours}</Detail>}
+                </>
+              ) : (
+                <>
+                  <Detail label="Product line">{pd?.productLine}</Detail>
+                  <Detail label="Release version">{pd?.releaseVersion}</Detail>
+                  <Detail label="Target quarter">{pd?.targetQuarter}</Detail>
+                  <Detail label="Release cadence">{pd?.releaseCadence}</Detail>
+                </>
+              )}
+            </div>
+          </Card>
+
+          {project.description && (
+            <Card className="p-4">
+              <h3 className="mb-2 font-medium">Description</h3>
+              <p className="whitespace-pre-wrap">{project.description}</p>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
