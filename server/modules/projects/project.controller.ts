@@ -7,8 +7,16 @@ export async function listProjects(req: Request, res: Response) {
   res.json(await projectService.listProjects(req.user!, req.validatedQuery));
 }
 
+export async function listCustomFieldDefs(req: Request, res: Response) {
+  res.json(await projectService.listCustomFieldDefs(req.user!, req.validatedQuery.type));
+}
+
 export async function getProject(req: Request, res: Response) {
   res.json(await projectService.getProject(req.user!, projectId(req)));
+}
+
+export async function getRoadmap(req: Request, res: Response) {
+  res.json(await projectService.getRoadmap(req.user!, projectId(req)));
 }
 
 export async function createProject(req: Request, res: Response) {

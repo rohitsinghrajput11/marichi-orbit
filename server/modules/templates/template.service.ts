@@ -83,7 +83,7 @@ export async function updateTemplate(user: AuthUser, templateId: string, data: a
   const template = await ProjectTemplate.findOne({ _id: templateId, orgId: user.orgId });
   if (!template) throw new HttpError(404, "Template not found");
   validateStructure({ milestones: data.milestones ?? template.milestones, workItems: data.workItems ?? template.workItems });
-  for (const field of ["name", "description", "milestones", "workItems", "customFields", "status"]) {
+  for (const field of ["name", "description", "milestones", "workItems", "customFields", "wipLimits", "status"]) {
     if (data[field] !== undefined) template.set(field, data[field]);
   }
   await template.save();
@@ -117,7 +117,13 @@ export async function saveProjectAsTemplate(user: AuthUser, projectId: string, n
       estimateHours: i.estimateHours,
       storyPoints: i.storyPoints,
       acceptanceCriteria: i.acceptanceCriteria.map((c) => c.text),
+      checklist: i.checklist.map((c) => c.text),
+      priority: i.priority,
+      labels: i.labels,
+      visibility: i.visibility,
+      customFields: i.customFields,
     })),
+    wipLimits: (project as any).wipLimits ?? undefined,
   });
 }
 
@@ -165,6 +171,11 @@ export async function applyTemplate(user: AuthUser, project: any, templateId: st
       estimateHours: w.estimateHours,
       storyPoints: w.storyPoints,
       acceptanceCriteria: (w.acceptanceCriteria ?? []).map((text: string) => ({ text })),
+      checklist: (w.checklist ?? []).map((text: string) => ({ text })),
+      priority: w.priority ?? "medium",
+      labels: w.labels ?? [],
+      visibility: w.visibility ?? "internal",
+      customFields: w.customFields ?? {},
       billable: project.type === "service" ? ["time_and_material", "retainer"].includes(project.serviceDetails?.billingModel) : undefined,
       reporterId: user.id,
       createdBy: user.id,
@@ -175,5 +186,6 @@ export async function applyTemplate(user: AuthUser, project: any, templateId: st
   const update: Record<string, any> = { taskSequence: sequence, templateId: template._id };
   if (sequence > 0) update.typeLockedAt = new Date();
   for (const field of template.customFields ?? []) update[`customFields.${field.key}`] = field.value;
+  for (const [status, limit] of Object.entries(template.wipLimits ?? {})) update[`wipLimits.${status}`] = limit;
   await Project.updateOne({ _id: project._id }, update);
 }

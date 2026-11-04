@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useState } from "react";
 import { api, money } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -274,7 +275,7 @@ function AssessForm({ cr, onCancel, onDone }: { cr: CR; onCancel: () => void; on
               className="w-28"
             />
             <Button type="button" variant="ghost" onClick={() => setTasks((list) => list.filter((_, j) => j !== i))}>
-              ×
+              <X className="size-4" />
             </Button>
           </div>
         ))}

@@ -61,6 +61,7 @@ export const updateProjectSchema = z.object({
   health: z.object({ status: z.enum(["on_track", "at_risk", "off_track"]), reason: z.string().max(1000).optional() }).optional(),
   restricted: z.boolean().optional(),
   customFields: z.record(z.string(), z.any()).optional(),
+  wipLimits: z.partialRecord(z.enum(["backlog", "todo", "in_progress", "in_review", "blocked", "done"]), z.number().int().min(0).max(1000)).optional(),
   serviceDetails: serviceDetails.optional(),
   productDetails: productDetails.optional(),
 });
@@ -80,6 +81,10 @@ export const listProjectsSchema = pageQuery.extend({
   workspaceId: objectId.optional(),
   clientId: objectId.optional(),
   search: z.string().max(100).optional(),
+});
+
+export const customFieldDefsSchema = z.object({
+  type: z.enum(["product", "service"]),
 });
 
 export const cloneProjectSchema = z.object({

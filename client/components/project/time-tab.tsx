@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, api, download, errorMessage } from "@/lib/api";
-import { useAction, useApi } from "@/lib/use-api";
+import { ApiError, api, errorMessage } from "@/lib/api";
+import { useApi } from "@/lib/use-api";
 import type { Binding, Project, TimeLog } from "@/lib/types";
 import { refName } from "@/lib/types";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Spinner, Stat, Table, Td, formatDate } from "@/components/ui";
+import { ExportMenu } from "@/components/export-menu";
+import { Badge, Card, Empty, ErrorText, Field, Input, Spinner, Stat, Table, Td, formatDate } from "@/components/ui";
 
 type Totals = { approved: number; submitted: number; draft: number; rejected: number; billableApproved: number };
 type Summary = { totals: Totals; byUser: (Totals & { userId: string })[] };
@@ -20,11 +21,9 @@ export function TimeTab({ project }: { project: Project }) {
   const [to, setTo] = useState("");
   const members = useApi<Binding[]>(`/projects/${project._id}/members`);
   const logs = useApi<TimeLog[]>(state === "ready" ? `/projects/${project._id}/time-logs` : null, { from, to });
-  const exporting = useAction();
 
   useEffect(() => {
     let active = true;
-    setState("loading");
     api<Summary>(`/projects/${project._id}/time-summary`)
       .then((data) => {
         if (!active) return;
@@ -94,16 +93,10 @@ export function TimeTab({ project }: { project: Project }) {
             <Field label="To">
               <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <Button
-              variant="secondary"
-              disabled={exporting.busy}
-              onClick={() => exporting.run(() => download(`/reports/projects/${project._id}/time-logs/export`, `${project.code}-time-logs.csv`, { from, to }))}
-            >
-              {exporting.busy ? "Exporting…" : "Export CSV"}
-            </Button>
+            <ExportMenu path={`/reports/projects/${project._id}/time-logs/export`} fileName={`${project.code}-time-logs`} query={{ from, to }} />
           </div>
         </div>
-        <ErrorText error={logs.error ?? exporting.error} />
+        <ErrorText error={logs.error} />
         {logs.loading && !logs.data ? (
           <Spinner />
         ) : (

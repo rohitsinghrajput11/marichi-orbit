@@ -25,7 +25,7 @@ export function AcceptInvitationForm() {
   if (!token) {
     return (
       <AuthCard title="Invalid invitation" subtitle="This invitation link is missing its token. Ask your admin to resend it.">
-        <Link href="/login" className="text-primary">
+        <Link href="/login" className="text-accent">
           Go to sign in
         </Link>
       </AuthCard>

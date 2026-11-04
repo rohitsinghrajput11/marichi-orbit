@@ -169,6 +169,8 @@ async function checkCondition(condition: string, user: AuthUser, grant: Grant, t
   }
 }
 
+const ARCHIVE_PERMISSIONS = ["project.archive", "project.delete"];
+
 export async function matchingGrants(user: AuthUser, permission: string, target: AccessTarget = {}): Promise<Grant[]> {
   const { bindings } = await getCache(user);
   const level = sensitivity.get(permission);
@@ -179,7 +181,7 @@ export async function matchingGrants(user: AuthUser, permission: string, target:
   if (project && id(project.orgId) !== user.orgId) return [];
   if (project?.type === "service" && PRODUCT_ONLY_PERMISSIONS.includes(permission)) return [];
   if (project?.type === "product" && SERVICE_ONLY_PERMISSIONS.includes(permission)) return [];
-  if (project && ["archived", "cancelled"].includes(project.status) && !READ_PERMISSIONS.includes(permission)) return [];
+  if (project && ["archived", "cancelled"].includes(project.status) && !READ_PERMISSIONS.includes(permission) && !ARCHIVE_PERMISSIONS.includes(permission)) return [];
   if (APPROVAL_PERMISSIONS.includes(permission) && target.submittedBy && target.submittedBy === user.id) return [];
 
   const codes = ALIASES[permission] ?? [permission];

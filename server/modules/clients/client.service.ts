@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
@@ -17,6 +18,30 @@ async function canViewClient(user: AuthUser, clientId: string) {
   return false;
 }
 
+async function canViewContracts(user: AuthUser, clientId: string) {
+  if (await can(user, "contract.view", { clientId })) return true;
+  const projects = await visibleProjects(user, { clientId, type: "service" });
+  for (const project of projects) {
+    if (await can(user, "contract.view", { project })) return true;
+  }
+  return false;
+}
+
+async function canManageContracts(user: AuthUser, clientId: string) {
+  if (await can(user, "contract.manage", { clientId })) return true;
+  const projects = await visibleProjects(user, { clientId, type: "service" });
+  for (const project of projects) {
+    if (await can(user, "contract.manage", { project })) return true;
+  }
+  return false;
+}
+
+async function present(user: AuthUser, client: any) {
+  const { contracts, ...rest } = typeof client.toObject === "function" ? client.toObject() : client;
+  if (!(await canViewContracts(user, rest._id.toString()))) return rest;
+  return { ...rest, contracts: (contracts ?? []).map((c: any) => ({ ...c, value: c.value?.toString() })) };
+}
+
 export async function listClients(user: AuthUser, query: any) {
   const filter: Record<string, any> = { orgId: user.orgId };
   if (query.status) filter.status = query.status;
@@ -28,14 +53,17 @@ export async function listClients(user: AuthUser, query: any) {
       filter._id = { $in: projects.map((p) => p.clientId).filter(Boolean) };
     }
   }
-  return Client.find(filter).sort({ name: 1 }).lean();
+  const clients = await Client.find(filter).sort({ name: 1 }).lean();
+  const result = [];
+  for (const client of clients) result.push(await present(user, client));
+  return result;
 }
 
 export async function getClient(user: AuthUser, clientId: string) {
   const client = await Client.findOne({ _id: clientId, orgId: user.orgId }).lean();
   if (!client || !(await canViewClient(user, clientId))) throw new HttpError(404, "Client not found");
   const projects = await visibleProjects(user, { clientId });
-  return { ...client, projects: projects.map((p) => ({ _id: p._id, code: p.code, name: p.name, status: p.status })) };
+  return { ...(await present(user, client)), projects: projects.map((p) => ({ _id: p._id, code: p.code, name: p.name, status: p.status })) };
 }
 
 export async function createClient(user: AuthUser, data: any) {
@@ -46,7 +74,7 @@ export async function createClient(user: AuthUser, data: any) {
   }
   const client = await Client.create({ ...data, orgId: user.orgId, createdBy: user.id });
   await recordAudit({ user, action: "client.created", entityType: "Client", entityId: client._id, after: client.toObject() });
-  return client;
+  return present(user, client);
 }
 
 export async function updateClient(user: AuthUser, clientId: string, data: any) {
@@ -66,7 +94,7 @@ export async function updateClient(user: AuthUser, clientId: string, data: any) 
   }
   await client.save();
   await recordAudit({ user, action: "client.updated", entityType: "Client", entityId: client._id, before, after: client.toObject() });
-  return client;
+  return present(user, client);
 }
 
 export async function deactivateClient(user: AuthUser, clientId: string) {
@@ -78,5 +106,56 @@ export async function deactivateClient(user: AuthUser, clientId: string) {
   client.status = "inactive";
   await client.save();
   await recordAudit({ user, action: "client.deactivated", entityType: "Client", entityId: client._id });
+  return present(user, client);
+}
+
+async function loadForContracts(user: AuthUser, clientId: string) {
+  const client = await Client.findOne({ _id: clientId, orgId: user.orgId });
+  if (!client || !(await canViewClient(user, clientId)) || !(await canViewContracts(user, clientId))) throw new HttpError(404, "Client not found");
+  if (!(await canManageContracts(user, clientId))) throw new HttpError(403, "Missing permission: contract.manage");
   return client;
+}
+
+function applyContract(contract: any, data: any) {
+  for (const field of ["contractId", "title", "currency", "billingModel", "startDate", "endDate", "status", "fileUrl"]) {
+    if (data[field] !== undefined) contract.set(field, data[field]);
+  }
+  if (data.value !== undefined) contract.set("value", mongoose.Types.Decimal128.fromString(String(data.value)));
+  if (contract.startDate && contract.endDate && contract.endDate < contract.startDate) throw new HttpError(400, "End date cannot be before start date");
+}
+
+export async function addContract(user: AuthUser, clientId: string, data: any) {
+  const client = await loadForContracts(user, clientId);
+  if (client.contracts.some((c) => c.contractId === data.contractId)) throw new HttpError(409, "A contract with this ID already exists");
+  client.contracts.push({ contractId: data.contractId, title: data.title });
+  const contract = client.contracts[client.contracts.length - 1]!;
+  applyContract(contract, data);
+  await client.save();
+  await recordAudit({ user, action: "client.contract_added", entityType: "Client", entityId: client._id, after: contract.toObject() });
+  return present(user, client);
+}
+
+export async function updateContract(user: AuthUser, clientId: string, contractId: string, data: any) {
+  const client = await loadForContracts(user, clientId);
+  const contract = client.contracts.id(contractId);
+  if (!contract) throw new HttpError(404, "Contract not found");
+  if (data.contractId && client.contracts.some((c) => c.contractId === data.contractId && c._id.toString() !== contractId)) {
+    throw new HttpError(409, "A contract with this ID already exists");
+  }
+  const before = contract.toObject();
+  applyContract(contract, data);
+  await client.save();
+  await recordAudit({ user, action: "client.contract_updated", entityType: "Client", entityId: client._id, before, after: contract.toObject() });
+  return present(user, client);
+}
+
+export async function removeContract(user: AuthUser, clientId: string, contractId: string) {
+  const client = await loadForContracts(user, clientId);
+  const contract = client.contracts.id(contractId);
+  if (!contract) throw new HttpError(404, "Contract not found");
+  const before = contract.toObject();
+  contract.deleteOne();
+  await client.save();
+  await recordAudit({ user, action: "client.contract_removed", entityType: "Client", entityId: client._id, before });
+  return present(user, client);
 }

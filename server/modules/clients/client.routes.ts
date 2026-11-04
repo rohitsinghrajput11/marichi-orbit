@@ -13,5 +13,8 @@ router.post("/", validate(schema.createClientSchema), controller.createClient);
 router.get("/:clientId", controller.getClient);
 router.patch("/:clientId", validate(schema.updateClientSchema), controller.updateClient);
 router.post("/:clientId/deactivate", controller.deactivateClient);
+router.post("/:clientId/contracts", validate(schema.createContractSchema), controller.addContract);
+router.patch("/:clientId/contracts/:contractId", validate(schema.updateContractSchema), controller.updateContract);
+router.delete("/:clientId/contracts/:contractId", controller.removeContract);
 
 export default router;

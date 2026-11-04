@@ -1,14 +1,22 @@
 "use client";
 
+import { X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Td, cn, formatDate, labelize } from "@/components/ui";
-import { api, download, type Paged } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
+import { ExportMenu } from "@/components/export-menu";
+import { api, type Paged } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Binding, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
+import { StatusBoard } from "./board-tab";
 
 const LIMIT = 25;
 const OPEN = "backlog,todo,in_progress,in_review,blocked";
+export const ITEMS_CHANGED = "orbit:work-items-changed";
+
+type SavedView = { _id: string; name: string; userId: string | { _id: string; name: string }; shared: boolean; filters: Record<string, string | boolean>; sort?: string; groupBy?: string };
+type BulkResult = { line?: number; row?: number; status: string; key?: string; error?: string; errors?: string[] };
 
 export const ITEM_TRANSITIONS: Record<string, string[]> = {
   backlog: ["todo", "in_progress", "blocked", "cancelled"],
@@ -18,6 +26,7 @@ export const ITEM_TRANSITIONS: Record<string, string[]> = {
   blocked: ["backlog", "todo", "in_progress", "cancelled"],
   done: ["in_progress"],
   cancelled: ["backlog"],
+  rejected: ["in_progress", "cancelled"],
   submitted_to_client: [],
   accepted: [],
 };
@@ -57,180 +66,366 @@ function isOverdue(item: WorkItem) {
   return !!item.dueDate && new Date(item.dueDate) < new Date() && !["done", "cancelled", "accepted"].includes(item.status);
 }
 
+
+export function useItemsChanged(reload: () => void) {
+  useEffect(() => {
+    window.addEventListener(ITEMS_CHANGED, reload);
+    return () => window.removeEventListener(ITEMS_CHANGED, reload);
+  }, [reload]);
+}
+
+const GROUPS = [
+  { value: "status", label: "Group: status" },
+  { value: "assigneeId", label: "Group: assignee" },
+  { value: "priority", label: "Group: priority" },
+  { value: "type", label: "Group: type" },
+  { value: "sprintId", label: "Group: sprint" },
+  { value: "milestoneId", label: "Group: milestone" },
+];
+
+const NO_CHANGES = { status: "", assigneeId: "", priority: "", startDate: "", dueDate: "", sprintId: "", milestoneId: "" };
+
 export function WorkItemsTab({ project }: { project: Project }) {
+  const { me } = useAuth();
+  const product = project.type === "product";
+  const [view, setView] = useState("list");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [priority, setPriority] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [search, setSearch] = useState("");
+  const [needsReassignment, setNeedsReassignment] = useState(false);
   const [sort, setSort] = useState("-createdAt");
+  const [groupBy, setGroupBy] = useState("");
+  const [viewId, setViewId] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
-  const [bulkStatus, setBulkStatus] = useState("");
+  const [changes, setChanges] = useState(NO_CHANGES);
   const [creating, setCreating] = useState(false);
+  const [bulkAdding, setBulkAdding] = useState(false);
+  const [savingView, setSavingView] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const bulk = useAction();
-  const exporting = useAction();
+  const viewAction = useAction();
 
   const members = useProjectMembers(project._id);
-  const { data, error, loading, reload } = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { status, type, priority, assigneeId, search, sort, page, limit: LIMIT });
+  const sprints = useApi<Sprint[]>(product ? `/projects/${project._id}/sprints` : null);
+  const milestones = useApi<Milestone[]>(`/projects/${project._id}/milestones`);
+  const views = useApi<SavedView[]>("/saved-views", { projectId: project._id });
+  const { data, error, loading, reload } = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, {
+    status,
+    type,
+    priority,
+    assigneeId,
+    search,
+    sort,
+    page,
+    limit: LIMIT,
+    needsReassignment: needsReassignment || undefined,
+  });
+  useItemsChanged(reload);
 
-  const types = project.type === "product" ? PRODUCT_ITEM_TYPES : SERVICE_ITEM_TYPES;
+  const types = product ? PRODUCT_ITEM_TYPES : SERVICE_ITEM_TYPES;
   const items = data?.items ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
+  const sprintOptions = (sprints.data ?? []).filter((s) => s.status !== "completed").map((s) => ({ value: s._id, label: s.name }));
+  const milestoneOptions = (milestones.data ?? []).map((m) => ({ value: m._id, label: m.name }));
+  const memberOptions = [{ value: "none", label: "Unassigned" }, ...members.map((m) => ({ value: m._id, label: m.name }))];
+  const currentView = views.data?.find((v) => v._id === viewId);
+  const ownView = !!currentView && (typeof currentView.userId === "string" ? currentView.userId : currentView.userId._id) === me?.user._id;
 
-  const filter = (setter: (v: string) => void) => (e: { target: { value: string } }) => {
-    setter(e.target.value);
+  const reset = () => {
     setPage(1);
     setSelected([]);
   };
 
+  const filter = (setter: (v: string) => void) => (e: { target: { value: string } }) => {
+    setter(e.target.value);
+    reset();
+  };
+
+  const applyView = (id: string) => {
+    setViewId(id);
+    const v = views.data?.find((x) => x._id === id);
+    const f = v?.filters ?? {};
+    setStatus(String(f.status ?? ""));
+    setType(String(f.type ?? ""));
+    setPriority(String(f.priority ?? ""));
+    setAssigneeId(String(f.assigneeId ?? ""));
+    setSearch(String(f.search ?? ""));
+    setNeedsReassignment(!!f.needsReassignment);
+    setSort(v?.sort ?? "-createdAt");
+    setGroupBy(v?.groupBy ?? "");
+    reset();
+  };
+
+  const deleteView = () => {
+    if (!currentView || !confirm(`Delete saved view "${currentView.name}"?`)) return;
+    viewAction.run(async () => {
+      await api(`/saved-views/${currentView._id}`, { method: "DELETE" });
+      setViewId("");
+      await views.reload();
+    });
+  };
+
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
   const allChecked = items.length > 0 && items.every((i) => selected.includes(i._id));
+  const setChange = (key: keyof typeof changes) => (e: { target: { value: string } }) => setChanges({ ...changes, [key]: e.target.value });
+  const hasChanges = Object.values(changes).some(Boolean);
 
   const applyBulk = () => {
-    if (!bulkStatus) return;
-    let blockedReason: string | undefined;
-    if (bulkStatus === "blocked") {
+    if (!hasChanges) return;
+    const body: Record<string, string | null> = {};
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) body[key] = value === "none" ? null : value;
+    }
+    if (changes.status === "blocked") {
       const reason = prompt("Reason for blocking these items?");
       if (!reason) return;
-      blockedReason = reason;
+      body.blockedReason = reason;
     }
     bulk.run(async () => {
       const res = await api<{ updated: number; results: { id: string; status: string; error?: string }[] }>(`/projects/${project._id}/work-items/bulk`, {
         method: "PATCH",
-        body: { ids: selected, changes: { status: bulkStatus, blockedReason } },
+        body: { ids: selected, changes: body },
       });
       const failed = res.results.filter((r) => r.status === "failed");
       setNotice(`${res.updated} updated${failed.length ? `, ${failed.length} failed: ${[...new Set(failed.map((f) => f.error))].join("; ")}` : ""}`);
       setSelected([]);
-      setBulkStatus("");
+      setChanges(NO_CHANGES);
       reload();
     });
   };
 
-  const exportCsv = () => exporting.run(() => download(`/reports/projects/${project._id}/work-items/export`, `${project.code}-work-items.csv`));
+  const groupOf = (item: WorkItem): [string, string] => {
+    if (groupBy === "assigneeId") {
+      const name = refName(item.assigneeId);
+      return name === "—" ? ["", "Unassigned"] : [name, name];
+    }
+    if (groupBy === "sprintId") return item.sprintId ? [item.sprintId, (sprints.data ?? []).find((s) => s._id === item.sprintId)?.name ?? "Sprint"] : ["", "Backlog"];
+    if (groupBy === "milestoneId") return item.milestoneId ? [item.milestoneId, (milestones.data ?? []).find((m) => m._id === item.milestoneId)?.name ?? "Milestone"] : ["", "No milestone"];
+    const value = String(item[groupBy as "status" | "priority" | "type"] ?? "");
+    return [value, value ? labelize(value) : "None"];
+  };
+  const orderOf = (key: string) => {
+    const order = groupBy === "status" ? WORK_ITEM_STATUSES : groupBy === "priority" ? PRIORITIES : groupBy === "type" ? types : [];
+    const index = order.indexOf(key);
+    return index === -1 ? order.length : index;
+  };
+  const groups: { key: string; label: string; items: WorkItem[] }[] = [];
+  for (const item of items) {
+    const [key, label] = groupBy ? groupOf(item) : ["", ""];
+    const group = groups.find((g) => g.key === key);
+    if (group) group.items.push(item);
+    else groups.push({ key, label, items: [item] });
+  }
+  if (groupBy) groups.sort((a, b) => orderOf(a.key) - orderOf(b.key) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label));
+
+  const row = (item: WorkItem) => (
+    <tr key={item._id} className="hover:bg-surface-2/50">
+      <Td>
+        <input type="checkbox" checked={selected.includes(item._id)} onChange={() => toggle(item._id)} />
+      </Td>
+      <Td className="font-mono text-xs whitespace-nowrap text-muted">{item.key}</Td>
+      <Td>
+        <Link href={`/work-items/${item._id}`} className="hover:text-accent">
+          {item.title}
+        </Link>
+        {item.needsReassignment && (
+          <span className="ml-2">
+            <Badge tone="red">Needs reassignment</Badge>
+          </span>
+        )}
+      </Td>
+      <Td className="whitespace-nowrap text-muted">{labelize(item.type)}</Td>
+      <Td>
+        <Badge>{item.status}</Badge>
+      </Td>
+      <Td>{item.priority && <Badge>{item.priority}</Badge>}</Td>
+      <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
+      <Td className={cn("whitespace-nowrap", isOverdue(item) && "font-medium text-danger")}>{formatDate(item.dueDate)}</Td>
+    </tr>
+  );
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="grid flex-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <Input placeholder="Search…" value={search} onChange={filter(setSearch)} />
-          <Select value={status} onChange={filter(setStatus)} options={[{ value: OPEN, label: "Open" }, ...WORK_ITEM_STATUSES]} placeholder="All statuses" />
-          <Select value={type} onChange={filter(setType)} options={types} placeholder="All types" />
-          <Select value={priority} onChange={filter(setPriority)} options={PRIORITIES} placeholder="Any priority" />
-          <Select value={assigneeId} onChange={filter(setAssigneeId)} options={[{ value: "none", label: "Unassigned" }, ...members.map((m) => ({ value: m._id, label: m.name }))]} placeholder="Any assignee" />
-          <Select
-            value={sort}
-            onChange={filter(setSort)}
-            options={[
-              { value: "-createdAt", label: "Newest" },
-              { value: "createdAt", label: "Oldest" },
-              { value: "dueDate", label: "Due date" },
-              { value: "priority", label: "Priority" },
-              { value: "key", label: "Key" },
-              { value: "-updatedAt", label: "Recently updated" },
-            ]}
-          />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex rounded-md border p-0.5">
+          {["list", "board"].map((v) => (
+            <button key={v} className={cn("cursor-pointer rounded px-3 py-1", view === v ? "bg-accent/10 font-medium text-accent" : "text-muted hover:text-foreground")} onClick={() => setView(v)}>
+              {labelize(v)}
+            </button>
+          ))}
         </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={exportCsv} disabled={exporting.busy}>
-            {exporting.busy ? "Exporting…" : "Export CSV"}
+        {view === "list" && (
+          <>
+            <Select className="w-52" value={viewId} onChange={(e) => applyView(e.target.value)} options={(views.data ?? []).map((v) => ({ value: v._id, label: `${v.name}${v.shared ? " (shared)" : ""}` }))} placeholder="Saved views…" />
+            <Button variant="secondary" size="sm" onClick={() => setSavingView(true)}>
+              Save view
+            </Button>
+            {ownView && (
+              <Button variant="ghost" size="sm" onClick={deleteView} disabled={viewAction.busy}>
+                Delete view
+              </Button>
+            )}
+          </>
+        )}
+        <div className="ml-auto flex gap-2">
+          {view === "list" && (
+            <ExportMenu path={`/reports/projects/${project._id}/work-items/export`} fileName={`${project.code}-work-items`} />
+          )}
+          <Button variant="secondary" onClick={() => setBulkAdding(true)}>
+            Bulk add
           </Button>
-          <Button onClick={() => setCreating(true)}>New item</Button>
+          <Button onClick={() => setCreating(true)} title="Shortcut: C">
+            New item
+          </Button>
         </div>
       </div>
 
-      {selected.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-surface-2/60 px-3 py-2">
-          <span className="font-medium">{selected.length} selected</span>
-          <Select className="w-44" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)} options={WORK_ITEM_STATUSES} placeholder="Change status…" />
-          <Button size="sm" onClick={applyBulk} disabled={!bulkStatus || bulk.busy}>
-            {bulk.busy ? "Applying…" : "Apply"}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-            Clear
-          </Button>
-        </div>
-      )}
-      <ErrorText error={exporting.error ?? bulk.error ?? error} />
-      {notice && (
-        <div className="mb-3 flex items-center justify-between rounded-md border bg-surface px-3 py-2">
-          <span>{notice}</span>
-          <button className="cursor-pointer text-muted" onClick={() => setNotice(null)}>
-            ×
-          </button>
-        </div>
-      )}
-
-      {loading && !data ? (
-        <Spinner />
+      {view === "board" ? (
+        <StatusBoard project={project} />
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b bg-surface-2/60 text-xs text-muted">
-              <tr>
-                <th className="w-8 px-4 py-2.5">
-                  <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? [] : items.map((i) => i._id))} />
-                </th>
-                {["Key", "Title", "Type", "Status", "Priority", "Assignee", "Due"].map((h) => (
-                  <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {items.map((item) => (
-                <tr key={item._id} className="hover:bg-surface-2/50">
-                  <Td>
-                    <input type="checkbox" checked={selected.includes(item._id)} onChange={() => toggle(item._id)} />
-                  </Td>
-                  <Td className="font-mono text-xs whitespace-nowrap text-muted">{item.key}</Td>
-                  <Td>
-                    <Link href={`/work-items/${item._id}`} className="hover:text-primary">
-                      {item.title}
-                    </Link>
-                  </Td>
-                  <Td className="whitespace-nowrap text-muted">{labelize(item.type)}</Td>
-                  <Td>
-                    <Badge>{item.status}</Badge>
-                  </Td>
-                  <Td>{item.priority && <Badge>{item.priority}</Badge>}</Td>
-                  <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
-                  <Td className={cn("whitespace-nowrap", isOverdue(item) && "font-medium text-danger")}>{formatDate(item.dueDate)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {items.length === 0 && <Empty text="No work items match these filters" />}
-        </Card>
-      )}
-
-      {data && data.total > LIMIT && (
-        <div className="mt-3 flex items-center justify-between text-muted">
-          <span>
-            {data.total} items · page {page} of {pages}
-          </span>
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
-            </Button>
-            <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              Next
-            </Button>
+        <>
+          <div className="mb-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
+            <Input placeholder="Search…" value={search} onChange={filter(setSearch)} />
+            <Select value={status} onChange={filter(setStatus)} options={[{ value: OPEN, label: "Open" }, ...WORK_ITEM_STATUSES]} placeholder="All statuses" />
+            <Select value={type} onChange={filter(setType)} options={types} placeholder="All types" />
+            <Select value={priority} onChange={filter(setPriority)} options={PRIORITIES} placeholder="Any priority" />
+            <Select value={assigneeId} onChange={filter(setAssigneeId)} options={memberOptions} placeholder="Any assignee" />
+            <Select
+              value={sort}
+              onChange={filter(setSort)}
+              options={[
+                { value: "-createdAt", label: "Newest" },
+                { value: "createdAt", label: "Oldest" },
+                { value: "dueDate", label: "Due date" },
+                { value: "priority", label: "Priority" },
+                { value: "key", label: "Key" },
+                { value: "-updatedAt", label: "Recently updated" },
+              ]}
+            />
+            <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value)} options={GROUPS.filter((g) => product || g.value !== "sprintId")} placeholder="No grouping" />
+            <label className="flex h-9 items-center gap-2 rounded-md border px-3 whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={needsReassignment}
+                onChange={(e) => {
+                  setNeedsReassignment(e.target.checked);
+                  reset();
+                }}
+              />
+              Needs reassignment
+            </label>
           </div>
-        </div>
+
+          {selected.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-surface-2/60 px-3 py-2">
+              <span className="font-medium">{selected.length} selected</span>
+              <Select className="w-36" value={changes.status} onChange={setChange("status")} options={WORK_ITEM_STATUSES} placeholder="Status…" />
+              <Select className="w-40" value={changes.assigneeId} onChange={setChange("assigneeId")} options={memberOptions} placeholder="Assignee…" />
+              <Select className="w-32" value={changes.priority} onChange={setChange("priority")} options={PRIORITIES} placeholder="Priority…" />
+              <label className="flex items-center gap-1 text-xs text-muted">
+                Start
+                <Input className="w-36" type="date" value={changes.startDate} onChange={setChange("startDate")} />
+              </label>
+              <label className="flex items-center gap-1 text-xs text-muted">
+                Due
+                <Input className="w-36" type="date" value={changes.dueDate} onChange={setChange("dueDate")} />
+              </label>
+              {product && <Select className="w-36" value={changes.sprintId} onChange={setChange("sprintId")} options={[{ value: "none", label: "Backlog" }, ...sprintOptions]} placeholder="Sprint…" />}
+              <Select className="w-40" value={changes.milestoneId} onChange={setChange("milestoneId")} options={[{ value: "none", label: "No milestone" }, ...milestoneOptions]} placeholder="Milestone…" />
+              <Button size="sm" onClick={applyBulk} disabled={!hasChanges || bulk.busy}>
+                {bulk.busy ? "Applying…" : "Apply"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+                Clear
+              </Button>
+            </div>
+          )}
+          <ErrorText error={bulk.error ?? viewAction.error ?? error} />
+          {notice && (
+            <div className="mb-3 flex items-center justify-between rounded-md border bg-surface px-3 py-2">
+              <span>{notice}</span>
+              <button className="cursor-pointer text-muted" onClick={() => setNotice(null)}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+
+          {loading && !data ? (
+            <Spinner />
+          ) : (
+            <Card className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b bg-surface-2/60 text-xs text-muted">
+                  <tr>
+                    <th className="w-8 px-4 py-2.5">
+                      <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? [] : items.map((i) => i._id))} />
+                    </th>
+                    {["Key", "Title", "Type", "Status", "Priority", "Assignee", "Due"].map((h) => (
+                      <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                {groups.map((group) => (
+                  <tbody key={group.key || "none"} className="divide-y border-b">
+                    {groupBy && (
+                      <tr className="bg-surface-2/40">
+                        <td colSpan={8} className="px-4 py-2 text-xs font-medium">
+                          {group.label} <span className="text-muted">· {group.items.length}</span>
+                        </td>
+                      </tr>
+                    )}
+                    {group.items.map(row)}
+                  </tbody>
+                ))}
+              </table>
+              {items.length === 0 && <Empty text="No work items match these filters" />}
+            </Card>
+          )}
+
+          {data && data.total > LIMIT && (
+            <div className="mt-3 flex items-center justify-between text-muted">
+              <span>
+                {data.total} items · page {page} of {pages}
+                {groupBy && " · grouped within this page"}
+              </span>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  Previous
+                </Button>
+                <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {creating && (
         <CreateItemModal
           project={project}
-          members={members}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);
-            reload();
+            window.dispatchEvent(new Event(ITEMS_CHANGED));
+          }}
+        />
+      )}
+      {bulkAdding && <BulkAddModal project={project} onClose={() => setBulkAdding(false)} onDone={() => window.dispatchEvent(new Event(ITEMS_CHANGED))} />}
+      {savingView && (
+        <SaveViewModal
+          projectId={project._id}
+          state={{ filters: { status, type, priority, assigneeId, search, needsReassignment }, sort, groupBy }}
+          onClose={() => setSavingView(false)}
+          onSaved={async (id) => {
+            setSavingView(false);
+            await views.reload();
+            setViewId(id);
           }}
         />
       )}
@@ -238,21 +433,211 @@ export function WorkItemsTab({ project }: { project: Project }) {
   );
 }
 
-function CreateItemModal({ project, members, onClose, onCreated }: { project: Project; members: Member[]; onClose: () => void; onCreated: () => void }) {
+function SaveViewModal({
+  projectId,
+  state,
+  onClose,
+  onSaved,
+}: {
+  projectId: string;
+  state: { filters: Record<string, string | boolean>; sort: string; groupBy: string };
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const { busy, error, run } = useAction();
+  const [name, setName] = useState("");
+  const [shared, setShared] = useState(false);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const filters = Object.fromEntries(Object.entries(state.filters).filter(([, v]) => v !== "" && v !== false));
+      const view = await api<SavedView>("/saved-views", { body: { name, projectId, filters, sort: state.sort, groupBy: state.groupBy || undefined, shared } });
+      onSaved(view._id);
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Save view">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
+        </Field>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          Share with project members
+        </label>
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function readFile(file: File) {
+  return new Promise<{ csv?: string; xlsx?: string }>((resolve, reject) => {
+    const reader = new FileReader();
+    const xlsx = file.name.toLowerCase().endsWith(".xlsx");
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve(xlsx ? { xlsx: result.slice(result.indexOf(",") + 1) } : { csv: result });
+    };
+    reader.onerror = () => reject(new Error("Could not read the file"));
+    if (xlsx) reader.readAsDataURL(file);
+    else reader.readAsText(file);
+  });
+}
+
+function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose: () => void; onDone: () => void }) {
+  const { busy, error, run } = useAction();
+  const [mode, setMode] = useState("lines");
+  const [text, setText] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [results, setResults] = useState<BulkResult[]>([]);
+  const [validated, setValidated] = useState(false);
+  const dueRequired = project.type === "service";
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const clear = () => {
+    setResults([]);
+    setSummary(null);
+    setValidated(false);
+  };
+
+  const addLines = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const res = await api<{ created: number; results: BulkResult[] }>(`/projects/${project._id}/work-items/bulk`, {
+        body: { lines, defaults: { type: "task", dueDate: dueDate || undefined } },
+      });
+      setResults(res.results.filter((r) => r.status !== "created"));
+      setSummary(`${res.created} of ${lines.length} created`);
+      if (res.created) {
+        setText("");
+        onDone();
+      }
+    });
+  };
+
+  const importFile = (dryRun: boolean) => {
+    if (!file) return;
+    run(async () => {
+      const content = await readFile(file);
+      const res = await api<{ total: number; valid: number; invalid: number; results: BulkResult[] }>(`/projects/${project._id}/work-items/import`, { body: { ...content, dryRun } });
+      setResults(res.results);
+      setValidated(dryRun && res.invalid === 0 && res.total > 0);
+      setSummary(dryRun ? `${res.valid} valid, ${res.invalid} invalid of ${res.total} rows` : `${res.results.filter((r) => r.status === "created").length} created, ${res.invalid} failed`);
+      if (!dryRun) onDone();
+    });
+  };
+
+  const ok = (r: BulkResult) => ["created", "valid"].includes(r.status);
+
+  return (
+    <Modal open onClose={onClose} title="Bulk add work items" wide>
+      <div className="mb-4 flex gap-1 border-b">
+        {[
+          { value: "lines", label: "Titles" },
+          { value: "file", label: "Import CSV / Excel" },
+        ].map((t) => (
+          <button
+            key={t.value}
+            className={cn("-mb-px cursor-pointer border-b-2 px-3 py-2", mode === t.value ? "border-accent font-medium" : "border-transparent text-muted")}
+            onClick={() => {
+              setMode(t.value);
+              clear();
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {mode === "lines" ? (
+        <form onSubmit={addLines} className="space-y-4">
+          <Field label="Titles" hint="One task per line, up to 200">
+            <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} required autoFocus />
+          </Field>
+          <Field label={dueRequired ? "Due date" : "Due date (optional)"}>
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required={dueRequired} />
+          </Field>
+          <div className="flex justify-end">
+            <Button disabled={busy || lines.length === 0}>{busy ? "Adding…" : `Add ${lines.length} task${lines.length === 1 ? "" : "s"}`}</Button>
+          </div>
+        </form>
+      ) : (
+        <div className="space-y-4">
+          <Field label="File (.csv or .xlsx)" hint="Columns: title, type, description, priority, assigneeEmail, startDate, dueDate, estimateHours, storyPoints, visibility, key, parentKey">
+            <Input
+              type="file"
+              accept=".csv,.xlsx"
+              className="pt-1.5"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                clear();
+              }}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={!file || busy} onClick={() => importFile(true)}>
+              Validate
+            </Button>
+            <Button disabled={!file || busy || !validated} onClick={() => importFile(false)}>
+              {busy ? "Working…" : "Import"}
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="mt-4 space-y-2">
+        <ErrorText error={error} />
+        {summary && <div className="font-medium">{summary}</div>}
+        {results.length > 0 && (
+          <div className="max-h-60 overflow-y-auto rounded-md border text-xs">
+            {results.map((r, i) => (
+              <div key={i} className="flex items-center gap-3 border-b px-3 py-1.5 last:border-b-0">
+                <span className="w-14 text-muted">{r.row ? `Row ${r.row}` : `Line ${r.line}`}</span>
+                <Badge tone={ok(r) ? "green" : "red"}>{r.status}</Badge>
+                <span className={cn(!ok(r) && "text-danger")}>{r.key ?? r.error ?? r.errors?.join("; ")}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function CreateItemModal({ project, status, onClose, onCreated }: { project: Project; status?: string; onClose: () => void; onCreated: () => void }) {
   const product = project.type === "product";
   const types = product ? PRODUCT_ITEM_TYPES : SERVICE_ITEM_TYPES;
+  const members = useProjectMembers(project._id);
   const { busy, error, run } = useAction();
   const [form, setForm] = useState({
     title: "",
+    description: "",
     type: "task",
     priority: "medium",
     assigneeId: "",
+    startDate: "",
     dueDate: "",
     estimateHours: "",
     storyPoints: "",
     sprintId: "",
     milestoneId: "",
     parentId: "",
+    labels: "",
+    visibility: "internal",
+    billable: "",
+    acceptanceCriteria: "",
   });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
@@ -264,33 +649,59 @@ function CreateItemModal({ project, members, onClose, onCreated }: { project: Pr
 
   const parentOptions = (parents.data?.items ?? []).filter((p) => parentTypes.includes(p.type)).map((p) => ({ value: p._id, label: `${p.key} · ${p.title}` }));
   const dueRequired = !product && form.type !== "client_request";
+  const initial = status && ["backlog", "todo"].includes(status) ? status : undefined;
+  const split = (value: string, separator: string) =>
+    value
+      .split(separator)
+      .map((v) => v.trim())
+      .filter(Boolean);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      await api(`/projects/${project._id}/work-items`, {
+      const labels = split(form.labels, ",");
+      const criteria = split(form.acceptanceCriteria, "\n");
+      const created = await api<WorkItem>(`/projects/${project._id}/work-items`, {
         body: {
           title: form.title,
+          description: form.description || undefined,
           type: form.type,
+          status: initial,
           priority: form.priority || undefined,
           assigneeId: form.assigneeId || undefined,
+          startDate: form.startDate || undefined,
           dueDate: form.dueDate || undefined,
           estimateHours: form.estimateHours ? Number(form.estimateHours) : undefined,
           storyPoints: product && form.storyPoints ? Number(form.storyPoints) : undefined,
           sprintId: product && form.sprintId ? form.sprintId : undefined,
           milestoneId: form.milestoneId || undefined,
           parentId: parentTypes.length && form.parentId ? form.parentId : undefined,
+          labels: labels.length ? labels : undefined,
+          visibility: form.visibility,
+          billable: !product && form.billable ? form.billable === "yes" : undefined,
+          acceptanceCriteria: criteria.length ? criteria : undefined,
         },
       });
+      if (status && !initial) {
+        try {
+          await api(`/work-items/${created._id}`, { method: "PATCH", body: { status } });
+        } catch (err) {
+          window.dispatchEvent(new Event(ITEMS_CHANGED));
+          throw new Error(`${created.key} was created in To do but could not be moved: ${err instanceof Error ? err.message : "unknown error"}`);
+        }
+      }
       onCreated();
     });
   };
 
   return (
-    <Modal open onClose={onClose} title="New work item" wide>
+    <Modal open onClose={onClose} title={status ? `New work item · ${labelize(status)}` : "New work item"} wide>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Title">
           <Input value={form.title} onChange={set("title")} required autoFocus />
+        </Field>
+        <Field label="Description (optional)">
+          <Textarea value={form.description} onChange={set("description")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Type">
@@ -301,6 +712,9 @@ function CreateItemModal({ project, members, onClose, onCreated }: { project: Pr
           </Field>
           <Field label="Assignee">
             <Select value={form.assigneeId} onChange={set("assigneeId")} options={members.map((m) => ({ value: m._id, label: m.name }))} placeholder="Unassigned" />
+          </Field>
+          <Field label="Start date (optional)">
+            <Input type="date" value={form.startDate} onChange={set("startDate")} />
           </Field>
           <Field label={dueRequired ? "Due date" : "Due date (optional)"}>
             <Input type="date" value={form.dueDate} onChange={set("dueDate")} required={dueRequired} />
@@ -321,12 +735,41 @@ function CreateItemModal({ project, members, onClose, onCreated }: { project: Pr
           <Field label="Milestone">
             <Select value={form.milestoneId} onChange={set("milestoneId")} options={(milestones.data ?? []).map((m) => ({ value: m._id, label: m.name }))} placeholder="None" />
           </Field>
+          <Field label="Visibility">
+            <Select
+              value={form.visibility}
+              onChange={set("visibility")}
+              options={[
+                { value: "internal", label: "Internal" },
+                { value: "shared", label: "Shared with client" },
+              ]}
+            />
+          </Field>
+          {!product && (
+            <Field label="Billable">
+              <Select
+                value={form.billable}
+                onChange={set("billable")}
+                options={[
+                  { value: "yes", label: "Billable" },
+                  { value: "no", label: "Non-billable" },
+                ]}
+                placeholder="Project default"
+              />
+            </Field>
+          )}
+          <Field label="Labels" hint="Comma separated">
+            <Input value={form.labels} onChange={set("labels")} />
+          </Field>
           {parentTypes.length > 0 && (
             <Field label={parentRequired ? "Parent" : "Parent (optional)"} hint={`Allowed: ${parentTypes.map(labelize).join(", ")}`}>
               <Select value={form.parentId} onChange={set("parentId")} options={parentOptions} placeholder="None" required={parentRequired} />
             </Field>
           )}
         </div>
+        <Field label="Acceptance criteria (optional)" hint="One per line">
+          <Textarea value={form.acceptanceCriteria} onChange={set("acceptanceCriteria")} />
+        </Field>
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>

@@ -73,6 +73,9 @@ describe("timesheet approval", () => {
   it("only Finance can unlock, and a reason is mandatory", async () => {
     expect((await api().post(`/api/v1/timesheets/${timesheetId}/unlock`).set("Authorization", await tokenFor(pm)).send({ reason: "fix hours" })).status).toBe(403);
     expect((await api().post(`/api/v1/timesheets/${timesheetId}/unlock`).set("Authorization", await tokenFor(finance)).send({})).status).toBe(400);
+    expect((await api().get("/api/v1/timesheets/unlockable").set("Authorization", await tokenFor(pm))).status).toBe(403);
+    const unlockable = await api().get("/api/v1/timesheets/unlockable").set("Authorization", await tokenFor(finance));
+    expect(unlockable.body.map((t: any) => t.timesheetId)).toContain(timesheetId);
     const unlocked = await api().post(`/api/v1/timesheets/${timesheetId}/unlock`).set("Authorization", await tokenFor(finance)).send({ reason: "Wrong project code" });
     expect(unlocked.status).toBe(200);
     expect(unlocked.body.status).toBe("draft");

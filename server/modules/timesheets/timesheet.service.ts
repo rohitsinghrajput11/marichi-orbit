@@ -185,3 +185,24 @@ export async function approvalQueue(user: AuthUser) {
   }
   return Object.values(queue).map((q: any) => ({ ...q, projects: [...q.projects] }));
 }
+
+export async function unlockableTimesheets(user: AuthUser) {
+  await authorize(user, "time.unlock");
+  const timesheets = await Timesheet.find({ orgId: user.orgId, status: { $in: ["submitted", "partially_approved", "approved"] } }).sort({ weekStart: -1 }).limit(200).lean();
+  const owners = new Map((await User.find({ _id: { $in: timesheets.map((t) => t.userId) } }).select("name").lean()).map((u) => [u._id.toString(), u]));
+  const logs = await TimeLog.find({ timesheetId: { $in: timesheets.map((t) => t._id) }, status: { $in: ["approved", "submitted"] } }).populate("projectId", "code").lean();
+  return timesheets.map((t) => {
+    const own = logs.filter((l) => l.timesheetId?.toString() === t._id.toString());
+    const owner = owners.get(t.userId.toString());
+    return {
+      timesheetId: t._id,
+      user: { _id: t.userId, name: owner?.name },
+      status: t.status,
+      weekStart: t.weekStart,
+      weekEnd: t.weekEnd,
+      hours: Math.round(own.reduce((sum, l) => sum + l.hours, 0) * 100) / 100,
+      projects: [...new Set(own.map((l: any) => l.projectId?.code).filter(Boolean))],
+      logIds: own.map((l) => l._id),
+    };
+  });
+}

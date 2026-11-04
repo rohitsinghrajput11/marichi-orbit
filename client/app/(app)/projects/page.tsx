@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate } from "@/components/ui";
-import { HealthBadge } from "@/components/project/overview-tab";
+import { CustomFieldInputs, HealthBadge } from "@/components/project/overview-tab";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { BILLING_MODELS, HEALTH, PRIORITIES, PROJECT_STATUSES, type Client, type Project, type ProjectType, type Template, type User, type Workspace } from "@/lib/types";
+import { BILLING_MODELS, HEALTH, PRIORITIES, PROJECT_STATUSES, type Client, type CustomFieldDef, type Project, type ProjectType, type RateCard, type Template, type User, type Workspace } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
 
 const LIMIT = 25;
@@ -70,7 +70,7 @@ export default function ProjectsPage() {
             <tr key={p._id} className="hover:bg-surface-2/50">
               <Td className="font-mono text-xs text-muted">{p.code}</Td>
               <Td>
-                <Link href={`/projects/${p._id}`} className="font-medium hover:text-primary">
+                <Link href={`/projects/${p._id}`} className="font-medium hover:text-accent">
                   {p.name}
                 </Link>
               </Td>
@@ -118,20 +118,30 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
     description: "",
     priority: "",
     projectManagerId: "",
+    ownerId: "",
     startDate: "",
     dueDate: "",
     clientId: "",
     sowId: "",
     billingModel: "",
     contractValue: "",
+    currency: "INR",
+    budgetHours: "",
+    budgetAmount: "",
+    rateCardId: "",
     productLine: "",
     releaseVersion: "",
     targetQuarter: currentQuarter(),
+    releaseCadence: "",
   });
+  const [restricted, setRestricted] = useState(false);
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
 
   const templates = useApi<Template[]>(open ? "/templates" : null, { projectType: type, status: "active" });
   const clients = useApi<Client[]>(open && type === "service" ? "/clients" : null, { status: "active" });
   const users = useApi<Paged<User>>(open ? "/users" : null, { limit: 100, status: "active" });
+  const rateCards = useApi<RateCard[]>(open && type === "service" ? "/rate-cards" : null);
+  const fieldDefs = useApi<CustomFieldDef[]>(open ? "/projects/custom-fields" : null, { type });
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
@@ -146,14 +156,25 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
         description: form.description || undefined,
         priority: form.priority || undefined,
         projectManagerId: form.projectManagerId || undefined,
+        ownerId: form.ownerId || undefined,
         startDate: form.startDate || undefined,
         dueDate: form.dueDate || undefined,
+        restricted: restricted || undefined,
+        customFields: Object.keys(customFields).length ? customFields : undefined,
       };
       if (type === "service") {
         body.clientId = form.clientId;
-        body.serviceDetails = { sowId: form.sowId, billingModel: form.billingModel, contractValue: form.contractValue };
+        body.serviceDetails = {
+          sowId: form.sowId,
+          billingModel: form.billingModel,
+          contractValue: form.contractValue,
+          currency: form.currency || undefined,
+          budgetHours: form.budgetHours ? Number(form.budgetHours) : undefined,
+          budgetAmount: form.budgetAmount || undefined,
+          rateCardId: form.rateCardId || undefined,
+        };
       } else {
-        body.productDetails = { productLine: form.productLine, releaseVersion: form.releaseVersion, targetQuarter: form.targetQuarter };
+        body.productDetails = { productLine: form.productLine, releaseVersion: form.releaseVersion, targetQuarter: form.targetQuarter, releaseCadence: form.releaseCadence || undefined };
       }
       const project = await api<Project>("/projects", { body });
       router.push(`/projects/${project._id}`);
@@ -172,7 +193,8 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
               type="button"
               onClick={() => {
                 setType(t);
-                setForm({ ...form, templateId: "" });
+                setForm({ ...form, templateId: "", rateCardId: "" });
+                setCustomFields({});
               }}
               className={`cursor-pointer rounded px-3 py-1.5 font-medium capitalize ${type === t ? "bg-surface shadow-sm" : "text-muted"}`}
             >
@@ -197,7 +219,9 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
           <Field label="Project manager (optional)">
             <Select value={form.projectManagerId} onChange={set("projectManagerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="None" />
           </Field>
-          <div />
+          <Field label="Owner">
+            <Select value={form.ownerId} onChange={set("ownerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="Me" />
+          </Field>
           <Field label={type === "service" ? "Start date" : "Start date (optional)"}>
             <Input type="date" value={form.startDate} onChange={set("startDate")} required={type === "service"} />
           </Field>
@@ -220,9 +244,23 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
             <Field label="Contract value">
               <Input type="number" min="0" step="0.01" value={form.contractValue} onChange={set("contractValue")} required />
             </Field>
+            <Field label="Currency">
+              <Input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} maxLength={3} pattern="[A-Z]{3}" />
+            </Field>
+            <Field label="Budget hours (optional)">
+              <Input type="number" min="0" step="0.5" value={form.budgetHours} onChange={set("budgetHours")} />
+            </Field>
+            <Field label="Budget amount (optional)">
+              <Input type="number" min="0" step="0.01" value={form.budgetAmount} onChange={set("budgetAmount")} />
+            </Field>
+            {(rateCards.data ?? []).length > 0 && (
+              <Field label="Rate card (optional)">
+                <Select value={form.rateCardId} onChange={set("rateCardId")} options={(rateCards.data ?? []).filter((r) => r.status === "active").map((r) => ({ value: r._id, label: `${r.name} (${r.currency})` }))} placeholder="None" />
+              </Field>
+            )}
           </div>
         ) : (
-          <div className="grid gap-4 border-t pt-4 sm:grid-cols-3">
+          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
             <Field label="Product line">
               <Input value={form.productLine} onChange={set("productLine")} required />
             </Field>
@@ -232,8 +270,23 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
             <Field label="Target quarter">
               <Select value={form.targetQuarter} onChange={set("targetQuarter")} options={quarterOptions().map((q) => ({ value: q, label: q }))} />
             </Field>
+            <Field label="Release cadence (optional)">
+              <Input value={form.releaseCadence} onChange={set("releaseCadence")} placeholder="e.g. Every 2 weeks" />
+            </Field>
           </div>
         )}
+
+        {(fieldDefs.data ?? []).length > 0 && (
+          <div className="border-t pt-4">
+            <CustomFieldInputs defs={fieldDefs.data ?? []} values={customFields} onChange={setCustomFields} users={internalUsers} />
+          </div>
+        )}
+
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={restricted} onChange={(e) => setRestricted(e.target.checked)} />
+          <span>Restricted project</span>
+          <span className="text-xs text-muted">Only explicitly added members can see it</span>
+        </label>
 
         <Field label="Description">
           <Textarea value={form.description} onChange={set("description")} />

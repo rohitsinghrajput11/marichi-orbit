@@ -10,6 +10,7 @@ router.use(requireAuth);
 
 router.get("/", validate(schema.listProjectsSchema, "query"), controller.listProjects);
 router.post("/", validate(schema.createProjectSchema), controller.createProject);
+router.get("/custom-fields", validate(schema.customFieldDefsSchema, "query"), controller.listCustomFieldDefs);
 router.get("/:projectId", controller.getProject);
 router.patch("/:projectId", validate(schema.updateProjectSchema), controller.updateProject);
 router.delete("/:projectId", controller.deleteProject);
@@ -17,6 +18,7 @@ router.post("/:projectId/change-type", validate(schema.changeTypeSchema), contro
 router.post("/:projectId/archive", controller.archiveProject);
 router.post("/:projectId/unarchive", controller.unarchiveProject);
 router.post("/:projectId/clone", validate(schema.cloneProjectSchema), controller.cloneProject);
+router.get("/:projectId/roadmap", controller.getRoadmap);
 router.get("/:projectId/members", controller.listMembers);
 router.post("/:projectId/members", validate(schema.addMemberSchema), controller.addMember);
 router.delete("/:projectId/members/:bindingId", controller.removeMember);

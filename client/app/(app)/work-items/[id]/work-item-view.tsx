@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, Play, SmilePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
@@ -9,8 +10,11 @@ import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
 import { PRIORITIES, WORK_ITEM_STATUSES, type Attachment, type Comment, type Ref, type TimeLog, type User, type WorkItem } from "@/lib/types";
 
-type Detail = WorkItem & { watcherIds?: string[]; archivedAt?: string; convertedToId?: string; clientDecision?: string };
+type FieldDef = { key: string; label: string; type: string; options?: string[]; required?: boolean };
+type Detail = WorkItem & { watcherIds?: string[]; archivedAt?: string; convertedToId?: string; clientDecision?: string; customFields?: Record<string, unknown>; customFieldDefs?: FieldDef[] };
 type Person = { _id: string; name: string };
+type CommentRow = Comment & { mentionIds?: Ref[] };
+type ProjectRow = { _id: string; name: string; code: string; type: string };
 type CheckItem = { text: string; done: boolean };
 type MemberRow = { userId?: Ref | string | null; user?: { _id?: string; name?: string } };
 type Activity = { kind: "change" | "comment"; at: string; actor?: Ref; action?: string; changes?: { field: string; oldValue: unknown; newValue: unknown }[]; content?: string; visibility?: string };
@@ -18,6 +22,134 @@ type Review = { _id: string; submittedBy?: Ref; decidedBy?: Ref; note?: string; 
 type SearchItem = { _id: string; key: string; title: string; status: string };
 
 const SEVERITIES = ["critical", "major", "minor", "trivial"];
+const TOOLS = [
+  { label: "B", title: "Bold", className: "font-bold", before: "**", after: "**", fallback: "bold" },
+  { label: "I", title: "Italic", className: "italic", before: "*", after: "*", fallback: "italic" },
+  { label: "</>", title: "Code", className: "font-mono", before: "`", after: "`", fallback: "code" },
+  { label: "Link", title: "Link", className: "", before: "[", after: "](https://)", fallback: "text" },
+];
+const EMOJIS = ["👍", "🎉", "❤️", "😄", "🚀", "👀", "✅", "👎"];
+
+function escapeHtml(text: string) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function inlineMarkdown(text: string, names: string[]) {
+  const codes: string[] = [];
+  let html = text
+    .replace(/`([^`]+)`/g, (_, code: string) => `\u0000${codes.push(code) - 1}\u0000`)
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-accent underline">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*\s](?:[^*]*[^*\s])?)\*/g, "<em>$1</em>")
+    .replace(/(^|[\s(])_([^_\s](?:[^_]*[^_\s])?)_(?=$|[\s).,!?:;])/g, "$1<em>$2</em>");
+  for (const name of names) html = html.split(`@${name}`).join(`<span class="rounded bg-accent/10 px-0.5 font-medium text-accent">@${name}</span>`);
+  return html.replace(/\u0000(\d+)\u0000/g, (_, i: string) => `<code class="rounded bg-surface-2 px-1 font-mono text-xs">${codes[Number(i)]}</code>`);
+}
+
+function renderMarkdown(text: string, names: string[] = []) {
+  const escaped = names.map(escapeHtml).sort((a, b) => b.length - a.length);
+  let html = "";
+  let list = "";
+  for (const line of escapeHtml(text).split("\n")) {
+    const m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/);
+    const kind = m ? (m[1].endsWith(".") ? "ol" : "ul") : "";
+    if (list && kind !== list) {
+      html += `</${list}>`;
+      list = "";
+    }
+    if (m) {
+      if (!list) html += kind === "ol" ? '<ol class="list-decimal pl-5">' : '<ul class="list-disc pl-5">';
+      list = kind;
+      html += `<li>${inlineMarkdown(m[2], escaped)}</li>`;
+    } else html += `${inlineMarkdown(line, escaped)}<br>`;
+  }
+  if (list) html += `</${list}>`;
+  return html.replace(/<br>$/, "");
+}
+
+function Markdown({ text, names, className }: { text: string; names?: string[]; className?: string }) {
+  return <div className={cn("break-words", className)} dangerouslySetInnerHTML={{ __html: renderMarkdown(text, names) }} />;
+}
+
+function MarkdownEditor({ value, onChange, people, onMention, rows, placeholder, maxLength, autoFocus }: { value: string; onChange: (v: string) => void; people?: Person[]; onMention?: (p: Person) => void; rows?: number; placeholder?: string; maxLength?: number; autoFocus?: boolean }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState<string | null>(null);
+  const matches = query === null || !people ? [] : people.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6);
+  const area = () => wrap.current?.querySelector("textarea");
+
+  const replace = (start: number, end: number, text: string, cursor: number) => {
+    onChange(value.slice(0, start) + text + value.slice(end));
+    requestAnimationFrame(() => {
+      const el = area();
+      el?.focus();
+      el?.setSelectionRange(start + cursor, start + cursor);
+    });
+  };
+
+  const wrapWith = (before: string, after: string, fallback: string) => {
+    const el = area();
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const selected = value.slice(start, end) || fallback;
+    replace(start, end, before + selected + after, before.length + selected.length + after.length);
+  };
+
+  const detect = (text: string, caret: number) => {
+    const m = people ? text.slice(0, caret).match(/(^|\s)@([^\s@]{0,30})$/) : null;
+    setQuery(m ? m[2] : null);
+  };
+
+  const pick = (p: Person) => {
+    const caret = area()?.selectionStart ?? value.length;
+    const start = value.slice(0, caret).lastIndexOf("@");
+    const text = `@${p.name} `;
+    replace(start, caret, text, text.length);
+    setQuery(null);
+    onMention?.(p);
+  };
+
+  return (
+    <div ref={wrap} className="relative">
+      <div className="mb-1 flex items-center gap-1">
+        {TOOLS.map((t) => (
+          <button key={t.title} type="button" title={t.title} onClick={() => wrapWith(t.before, t.after, t.fallback)} className={cn("cursor-pointer rounded px-2 py-0.5 text-xs text-muted hover:bg-surface-2 hover:text-foreground", t.className)}>
+            {t.label}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-muted">Markdown supported{people ? " · @ to mention" : ""}</span>
+      </div>
+      <Textarea
+        rows={rows}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          detect(e.target.value, e.target.selectionStart);
+        }}
+        onKeyDown={(e) => {
+          if (query === null) return;
+          if (e.key === "Escape") setQuery(null);
+          if ((e.key === "Enter" || e.key === "Tab") && matches.length) {
+            e.preventDefault();
+            pick(matches[0]);
+          }
+        }}
+        onBlur={() => setTimeout(() => setQuery(null), 150)}
+      />
+      {matches.length > 0 && (
+        <div className="absolute left-0 z-20 mt-1 w-64 overflow-hidden rounded-md border bg-surface shadow-lg">
+          {matches.map((p) => (
+            <button key={p._id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)} className="block w-full cursor-pointer px-3 py-1.5 text-left hover:bg-surface-2">
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const CHILD_TYPES: Record<string, string[]> = {
   epic: ["user_story", "feature", "task"],
@@ -108,6 +240,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const [blocking, setBlocking] = useState(false);
   const [converting, setConverting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState("");
   const reviews = useApi<Review[]>(item?.type === "deliverable" ? `/deliverables/${id}/reviews` : null);
@@ -137,6 +270,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const actions = [
     { label: watching ? "Unwatch" : "Watch", onClick: () => post(`/work-items/${id}/${watching ? "unwatch" : "watch"}`) },
     ...(external ? [] : [{ label: "Duplicate", onClick: () => post(`/work-items/${id}/duplicate`, (res) => res._id && router.push(`/work-items/${res._id}`)) }]),
+    ...(external || archived ? [] : [{ label: "Move to project…", onClick: () => (setMenu(false), setMoving(true)) }]),
     ...(item.type === "client_request" && !item.convertedToId && !external ? [{ label: "Convert…", onClick: () => (setMenu(false), setConverting(true)) }] : []),
     ...(item.type === "deliverable" && ["in_progress", "in_review"].includes(item.status) && !external ? [{ label: "Submit for review…", onClick: () => (setMenu(false), setSubmitting(true)) }] : []),
     ...(external
@@ -173,7 +307,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
             <Button onClick={() => setSubmitting(true)}>Submit for review</Button>
           )}
           <Button variant="secondary" onClick={() => setMenu(!menu)} disabled={action.busy}>
-            Actions ▾
+            Actions <ChevronDown />
           </Button>
           {menu && (
             <div className="absolute top-10 right-0 z-20 w-48 overflow-hidden rounded-md border bg-surface shadow-lg">
@@ -200,6 +334,11 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
       {item.status === "blocked" && item.blockedReason && (
         <div className="mb-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-danger">Blocked: {item.blockedReason}</div>
       )}
+      {item.status === "rejected" && (
+        <div className="mb-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-danger">
+          Rejected by the client{reviews.data?.[0]?.reason ? `: ${reviews.data[0].reason}` : ""}. Move it back to In progress to rework and resubmit.
+        </div>
+      )}
       <div className="mb-4">
         <ErrorText error={action.error} />
       </div>
@@ -224,7 +363,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
             </div>
             {editingDescription ? (
               <div className="space-y-2">
-                <Textarea rows={8} autoFocus value={description} onChange={(e) => setDescription(e.target.value)} />
+                <MarkdownEditor rows={8} autoFocus value={description} onChange={setDescription} maxLength={50000} />
                 <div className="flex justify-end gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setEditingDescription(false)}>
                     Cancel
@@ -242,7 +381,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               </div>
             ) : item.description ? (
-              <p className="whitespace-pre-wrap">{item.description}</p>
+              <Markdown text={item.description} />
             ) : (
               <p className="text-muted">No description yet.</p>
             )}
@@ -270,7 +409,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
                 ...(external ? [] : [{ value: "time", label: "Time" }]),
               ]}
             />
-            {tab === "comments" && <CommentsTab itemId={id} />}
+            {tab === "comments" && <CommentsTab itemId={id} people={people} />}
             {tab === "activity" && <ActivityTab itemId={id} />}
             {tab === "files" && <FilesTab item={item} />}
             {tab === "time" && <TimeTab item={item} onLogged={reload} />}
@@ -297,6 +436,15 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           setConverting(false);
           if (res.convertedTo === "task") router.push(`/work-items/${res.id}`);
           else reload();
+        }}
+      />
+      <MoveModal
+        open={moving}
+        item={item}
+        onClose={() => setMoving(false)}
+        onDone={() => {
+          setMoving(false);
+          reload();
         }}
       />
       <SubmitModal
@@ -363,6 +511,14 @@ function Sidebar({ item, people, external, disabled, onSave, onBlock }: { item: 
     const v = e.target.value;
     if (v !== "" && Number(v) !== item[field]) onSave({ [field]: Number(v) });
   };
+  const custom = item.customFields ?? {};
+  const setCustom = (key: string, value: unknown) => {
+    if ((value ?? "") === (custom[key] ?? "")) return;
+    const next = { ...custom };
+    if (value === "" || value === null || value === undefined) delete next[key];
+    else next[key] = value;
+    onSave({ customFields: next });
+  };
 
   return (
     <Card className="h-fit space-y-4 p-4">
@@ -410,6 +566,34 @@ function Sidebar({ item, people, external, disabled, onSave, onBlock }: { item: 
           />
         </Field>
       )}
+      {!external &&
+        (item.customFieldDefs ?? []).map((f) => {
+          const value = custom[f.key];
+          const label = f.required ? `${f.label} *` : f.label;
+          if (f.type === "checkbox") {
+            return (
+              <label key={f.key} className="flex items-center gap-2">
+                <input type="checkbox" checked={value === true} disabled={disabled} onChange={(e) => setCustom(f.key, e.target.checked)} />
+                {label}
+              </label>
+            );
+          }
+          return (
+            <Field key={f.key} label={label}>
+              {f.type === "dropdown" ? (
+                <Select value={String(value ?? "")} disabled={disabled} options={(f.options ?? []).map((o) => ({ value: o, label: o }))} placeholder="—" onChange={(e) => setCustom(f.key, e.target.value)} />
+              ) : f.type === "user" ? (
+                <Select value={String(value ?? "")} disabled={disabled} options={people.map((p) => ({ value: p._id, label: p.name }))} placeholder="—" onChange={(e) => setCustom(f.key, e.target.value)} />
+              ) : f.type === "date" ? (
+                <Input type="date" disabled={disabled} defaultValue={toDateInput(value as string)} onChange={(e) => setCustom(f.key, e.target.value)} />
+              ) : f.type === "number" ? (
+                <Input type="number" disabled={disabled} defaultValue={value as number | undefined} onBlur={(e) => setCustom(f.key, e.target.value === "" ? "" : Number(e.target.value))} />
+              ) : (
+                <Input disabled={disabled} defaultValue={String(value ?? "")} maxLength={500} onBlur={(e) => setCustom(f.key, e.target.value.trim())} />
+              )}
+            </Field>
+          );
+        })}
       {!external && (
         <Field label="Visibility">
           <Select value={item.visibility ?? "internal"} disabled={disabled} options={["internal", "shared"]} onChange={(e) => onSave({ visibility: e.target.value })} />
@@ -453,7 +637,7 @@ function ChecklistBox({ title, items, onSave, disabled }: { title: string; items
             <span className={cn("flex-1", c.done && "text-muted line-through")}>{c.text}</span>
             {!disabled && (
               <button className="cursor-pointer text-muted opacity-0 group-hover:opacity-100 hover:text-danger" onClick={() => onSave(plain.filter((_, j) => j !== i))}>
-                ×
+                <X className="size-4" />
               </button>
             )}
           </li>
@@ -524,7 +708,7 @@ function Children({ item, childTypes, onCreated }: { item: Detail; childTypes: s
         <ul className="divide-y">
           {children.map((c) => (
             <li key={c._id ?? c.key} className="flex items-center gap-3 py-2">
-              <Link href={`/work-items/${c._id}`} className="font-mono text-xs text-primary hover:underline">
+              <Link href={`/work-items/${c._id}`} className="font-mono text-xs text-accent hover:underline">
                 {c.key}
               </Link>
               <Link href={`/work-items/${c._id}`} className="min-w-0 flex-1 truncate hover:underline">
@@ -629,12 +813,12 @@ function Dependencies({ item, disabled, onChange }: { item: Detail; disabled: bo
               <li key={d._id} className="flex items-center gap-2">
                 <Badge tone="gray">{labelize(d.type)}</Badge>
                 <Link href={`/work-items/${d.dependsOnWorkItemId?._id}`} className="min-w-0 flex-1 truncate hover:underline">
-                  <span className="font-mono text-xs text-primary">{d.dependsOnWorkItemId?.key}</span> {d.dependsOnWorkItemId?.title}
+                  <span className="font-mono text-xs text-accent">{d.dependsOnWorkItemId?.key}</span> {d.dependsOnWorkItemId?.title}
                 </Link>
                 {d.dependsOnWorkItemId && <Badge>{d.dependsOnWorkItemId.status}</Badge>}
                 {!disabled && (
                   <button className="cursor-pointer text-muted hover:text-danger" disabled={action.busy} onClick={() => remove(d._id)}>
-                    ×
+                    <X className="size-4" />
                   </button>
                 )}
               </li>
@@ -649,7 +833,7 @@ function Dependencies({ item, disabled, onChange }: { item: Detail; disabled: bo
               <li key={d._id} className="flex items-center gap-2">
                 <Badge tone="gray">{labelize(d.type)}</Badge>
                 <Link href={`/work-items/${d.workItemId?._id}`} className="min-w-0 flex-1 truncate hover:underline">
-                  <span className="font-mono text-xs text-primary">{d.workItemId?.key}</span> {d.workItemId?.title}
+                  <span className="font-mono text-xs text-accent">{d.workItemId?.key}</span> {d.workItemId?.title}
                 </Link>
                 {d.workItemId && <Badge>{d.workItemId.status}</Badge>}
               </li>
@@ -669,9 +853,9 @@ function Dependencies({ item, disabled, onChange }: { item: Detail; disabled: bo
                 key={r._id}
                 type="button"
                 onClick={() => setPicked(r)}
-                className={cn("flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left hover:bg-surface-2", picked?._id === r._id && "bg-primary/10")}
+                className={cn("flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left hover:bg-surface-2", picked?._id === r._id && "bg-accent/10")}
               >
-                <span className="font-mono text-xs text-primary">{r.key}</span>
+                <span className="font-mono text-xs text-accent">{r.key}</span>
                 <span className="min-w-0 flex-1 truncate">{r.title}</span>
                 <Badge>{r.status}</Badge>
               </button>
@@ -771,6 +955,40 @@ function ConvertModal({ open, itemId, onClose, onDone }: { open: boolean; itemId
   );
 }
 
+function MoveModal({ open, item, onClose, onDone }: { open: boolean; item: Detail; onClose: () => void; onDone: () => void }) {
+  const current = useApi<ProjectRow>(open ? `/projects/${item.projectId}` : null);
+  const projects = useApi<Paged<ProjectRow>>(open && current.data ? "/projects" : null, { type: current.data?.type, limit: 100 });
+  const [target, setTarget] = useState("");
+  const action = useAction();
+  const options = (projects.data?.items ?? []).filter((p) => p._id !== item.projectId).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }));
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    action.run(async () => {
+      await api(`/work-items/${item._id}/move`, { body: { targetProjectId: target } });
+      setTarget("");
+      onDone();
+    });
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={`Move ${item.key} to another project`}>
+      <form onSubmit={submit} className="space-y-4">
+        <ErrorText error={current.error ?? projects.error} />
+        <Field label="Target project" hint={current.data ? `Only ${current.data.type} projects you can access are listed` : undefined}>
+          <Select value={target} onChange={(e) => setTarget(e.target.value)} options={options} placeholder={projects.loading || current.loading ? "Loading…" : options.length ? "Select a project" : "No other projects available"} required />
+        </Field>
+        <p className="text-xs text-muted">Sub-items move too. The item gets a new key and is removed from its sprint, release and milestone.</p>
+        <ErrorText error={action.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={action.busy || !target}>Move</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function SubmitModal({ open, itemId, onClose, onDone }: { open: boolean; itemId: string; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState("");
   const action = useAction();
@@ -801,21 +1019,25 @@ function SubmitModal({ open, itemId, onClose, onDone }: { open: boolean; itemId:
   );
 }
 
-function CommentsTab({ itemId }: { itemId: string }) {
+function CommentsTab({ itemId, people }: { itemId: string; people: Person[] }) {
   const { me } = useAuth();
-  const { data, error, loading, reload } = useApi<Comment[]>(`/work-items/${itemId}/comments`);
+  const { data, error, loading, reload } = useApi<CommentRow[]>(`/work-items/${itemId}/comments`);
   const [content, setContent] = useState("");
   const [visibility, setVisibility] = useState("internal");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [mentioned, setMentioned] = useState<Person[]>([]);
+  const [picking, setPicking] = useState<string | null>(null);
   const action = useAction();
   const external = !!me?.user.isExternal;
 
   const add = (e: React.FormEvent) => {
     e.preventDefault();
+    const mentionIds = [...new Set(mentioned.filter((p) => content.includes(`@${p.name}`)).map((p) => p._id))];
     action.run(async () => {
-      await api(`/work-items/${itemId}/comments`, { body: { content: content.trim(), visibility: external ? undefined : visibility } });
+      await api(`/work-items/${itemId}/comments`, { body: { content: content.trim(), visibility: external ? undefined : visibility, mentionIds: mentionIds.length ? mentionIds : undefined } });
       setContent("");
+      setMentioned([]);
       await reload();
     });
   };
@@ -867,7 +1089,7 @@ function CommentsTab({ itemId }: { itemId: string }) {
                   </div>
                   {editing === c._id ? (
                     <div className="space-y-2">
-                      <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} />
+                      <MarkdownEditor value={draft} onChange={setDraft} maxLength={10000} />
                       <div className="flex justify-end gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
                           Cancel
@@ -887,23 +1109,43 @@ function CommentsTab({ itemId }: { itemId: string }) {
                       </div>
                     </div>
                   ) : (
-                    <p className="whitespace-pre-wrap">{c.content}</p>
+                    <Markdown text={c.content} names={(c.mentionIds ?? []).map((m) => m.name ?? "").filter(Boolean)} />
                   )}
-                  <div className="mt-2 flex gap-1.5">
-                    {["👍", "🎉"].map((emoji) => {
-                      const reaction = c.reactions?.find((r) => r.emoji === emoji);
-                      const reacted = !!reaction?.userIds.some((u) => u === me?.user._id);
+                  <div className="relative mt-2 flex flex-wrap items-center gap-1.5">
+                    {(c.reactions ?? []).map((reaction) => {
+                      const reacted = reaction.userIds.some((u) => u === me?.user._id);
                       return (
                         <button
-                          key={emoji}
+                          key={reaction.emoji}
                           disabled={action.busy}
-                          onClick={() => run(() => api(`/comments/${c._id}/reactions`, { body: { emoji } }))}
-                          className={cn("cursor-pointer rounded-full border px-2 py-0.5 text-xs", reacted ? "border-primary bg-primary/10" : "hover:bg-surface-2")}
+                          onClick={() => run(() => api(`/comments/${c._id}/reactions`, { body: { emoji: reaction.emoji } }))}
+                          className={cn("cursor-pointer rounded-full border px-2 py-0.5 text-xs", reacted ? "border-accent bg-accent/10" : "hover:bg-surface-2")}
                         >
-                          {emoji} {reaction?.userIds.length ?? ""}
+                          {reaction.emoji} {reaction.userIds.length}
                         </button>
                       );
                     })}
+                    <button type="button" title="Add reaction" onClick={() => setPicking(picking === c._id ? null : c._id)} className="cursor-pointer rounded-full border px-2 py-0.5 text-xs text-muted hover:bg-surface-2">
+                      <SmilePlus className="size-3.5" />
+                    </button>
+                    {picking === c._id && (
+                      <div className="flex gap-0.5 rounded-full border bg-surface px-1 shadow-sm">
+                        {EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            disabled={action.busy}
+                            onClick={() => {
+                              setPicking(null);
+                              run(() => api(`/comments/${c._id}/reactions`, { body: { emoji } }));
+                            }}
+                            className="cursor-pointer rounded-full px-1 py-0.5 hover:bg-surface-2"
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </Card>
               </li>
@@ -912,7 +1154,7 @@ function CommentsTab({ itemId }: { itemId: string }) {
         </ul>
       )}
       <form onSubmit={add} className="space-y-2">
-        <Textarea placeholder="Write a comment…" value={content} onChange={(e) => setContent(e.target.value)} maxLength={10000} />
+        <MarkdownEditor placeholder="Write a comment… Use @ to mention someone" value={content} onChange={setContent} maxLength={10000} people={people} onMention={(p) => setMentioned((list) => [...list, p])} />
         <div className="flex items-center justify-end gap-2">
           {!external && (
             <Select
@@ -1102,7 +1344,7 @@ function TimeTab({ item, onLogged }: { item: Detail; onLogged: () => void }) {
           {message && <div className="text-success">{message}</div>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={startTimer} disabled={action.busy}>
-              ▶ Start timer
+              <Play className="fill-current" /> Start timer
             </Button>
             <Button disabled={action.busy}>Log time</Button>
           </div>

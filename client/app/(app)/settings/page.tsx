@@ -101,7 +101,7 @@ function ProfileTab() {
             {avatar ? (
               <img src={avatar} alt="" className="h-14 w-14 rounded-full border object-cover" />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">{name.charAt(0).toUpperCase() || "?"}</div>
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent/15 text-lg font-semibold text-accent">{name.charAt(0).toUpperCase() || "?"}</div>
             )}
             <div>
               <div className="font-medium">{me.user.email}</div>
@@ -514,7 +514,7 @@ function OrganizationForm({ org, onSaved }: { org: Organization; onSaved: () => 
               {DAYS.map((d, i) => {
                 const active = form.workingDays.includes(i + 1);
                 return (
-                  <label key={d} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 ${active ? "border-primary bg-primary/10" : ""}`}>
+                  <label key={d} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 ${active ? "border-accent bg-accent/10" : ""}`}>
                     <input type="checkbox" checked={active} onChange={() => set("workingDays", toggle(form.workingDays, i + 1) as number[])} />
                     {d}
                   </label>
@@ -557,7 +557,7 @@ function OrganizationForm({ org, onSaved }: { org: Organization; onSaved: () => 
                 {roleCodes.map((code) => {
                   const active = form.mfaRequiredRoles.includes(code);
                   return (
-                    <label key={code} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs ${active ? "border-primary bg-primary/10" : ""}`}>
+                    <label key={code} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs ${active ? "border-accent bg-accent/10" : ""}`}>
                       <input type="checkbox" checked={active} onChange={() => set("mfaRequiredRoles", toggle(form.mfaRequiredRoles, code) as string[])} />
                       {code}
                     </label>

@@ -24,6 +24,9 @@ router.post("/reset-password", authLimiter, validate(schema.resetPasswordSchema)
 router.post("/change-password", requireAuth, validate(schema.changePasswordSchema), controller.changePassword);
 router.post("/accept-invitation", authLimiter, validate(schema.acceptInvitationSchema), controller.acceptInvitation);
 router.get("/me", requireAuth, controller.me);
-router.get("/sso/:provider", controller.ssoStart);
+router.get("/sso/providers", controller.ssoProviders);
+router.post("/sso/exchange", authLimiter, validate(schema.ssoExchangeSchema), controller.ssoExchange);
+router.get("/sso/:provider", authLimiter, controller.ssoStart);
+router.get("/sso/:provider/callback", authLimiter, controller.ssoCallback);
 
 export default router;

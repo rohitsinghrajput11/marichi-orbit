@@ -66,6 +66,7 @@ export const listWorkItemsSchema = pageQuery.extend({
   visibility: z.enum(["internal", "shared"]).optional(),
   label: z.string().max(50).optional(),
   overdue: z.stringbool().optional(),
+  needsReassignment: z.stringbool().optional(),
   includeArchived: z.stringbool().optional(),
   search: z.string().max(200).optional(),
   sort: z.enum(["createdAt", "-createdAt", "dueDate", "-dueDate", "priority", "-priority", "key", "-key", "updatedAt", "-updatedAt"]).optional(),
@@ -83,13 +84,14 @@ export const bulkCreateSchema = z.object({
 
 export const bulkUpdateSchema = z.object({
   ids: z.array(objectId).min(1).max(200),
-  changes: updateWorkItemSchema.pick({ status: true, assigneeId: true, startDate: true, dueDate: true, priority: true, sprintId: true, blockedReason: true }),
+  changes: updateWorkItemSchema.pick({ status: true, assigneeId: true, startDate: true, dueDate: true, priority: true, sprintId: true, milestoneId: true, blockedReason: true }),
 });
 
 export const importSchema = z.object({
-  csv: z.string().min(1).max(2_000_000),
+  csv: z.string().min(1).max(2_000_000).optional(),
+  xlsx: z.string().min(1).max(4_000_000).optional(),
   dryRun: z.boolean().default(true),
-});
+}).refine((d) => d.csv || d.xlsx, "csv or xlsx is required");
 
 export const moveSchema = z.object({
   targetProjectId: objectId,

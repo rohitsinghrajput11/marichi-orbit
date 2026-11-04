@@ -58,7 +58,7 @@ describe("deliverable acceptance", () => {
     expect(await AuditEvent.countDocuments({ action: "deliverable.accepted" })).toBe(1);
   });
 
-  it("returns a rejected deliverable to In Progress with the reason", async () => {
+  it("marks a rejected deliverable as Rejected with the reason and lets the team rework it", async () => {
     const pmAuth = await tokenFor(pm);
     const deliverable = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", pmAuth).send({ title: "Prototype", type: "deliverable", dueDate: "2026-11-30", assigneeId: pm._id.toString() });
     await api().patch(`/api/v1/work-items/${deliverable.body._id}`).set("Authorization", pmAuth).send({ status: "in_progress" });
@@ -69,8 +69,15 @@ describe("deliverable acceptance", () => {
     const rejected = await api().post(`/api/v1/deliverables/${deliverable.body._id}/decision`).set("Authorization", clientAuth).send({ decision: "rejected", reason: "Colours are off" });
     expect(rejected.status).toBe(200);
     const item = await WorkItem.findById(deliverable.body._id);
-    expect(item!.status).toBe("in_progress");
+    expect(item!.status).toBe("rejected");
     expect(item!.clientDecision).toBe("rejected");
+    const reviews = await api().get(`/api/v1/deliverables/${deliverable.body._id}/reviews`).set("Authorization", pmAuth);
+    expect(reviews.body[0].reason).toBe("Colours are off");
+    expect((await api().post(`/api/v1/deliverables/${deliverable.body._id}/submit`).set("Authorization", pmAuth).send({})).status).toBe(422);
+    expect((await api().patch(`/api/v1/work-items/${deliverable.body._id}`).set("Authorization", pmAuth).send({ status: "done" })).status).toBe(422);
+    const reworked = await api().patch(`/api/v1/work-items/${deliverable.body._id}`).set("Authorization", pmAuth).send({ status: "in_progress" });
+    expect(reworked.status).toBe(200);
+    expect((await api().post(`/api/v1/deliverables/${deliverable.body._id}/submit`).set("Authorization", pmAuth).send({})).status).toBe(201);
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, Textarea, cn, formatDate, formatDateTime } from "@/components/ui";
@@ -9,6 +10,7 @@ import { useAction, useApi } from "@/lib/use-api";
 import type { TimeLog, Timesheet, WorkItem } from "@/lib/types";
 
 type QueueRow = { timesheetId: string; user: { _id: string; name: string }; hours: number; projects: string[]; logIds: string[] };
+type UnlockRow = QueueRow & { status: string; weekStart: string; weekEnd: string };
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -56,6 +58,7 @@ export default function TimesheetsPage() {
           { value: "week", label: "My week" },
           { value: "history", label: "History" },
           ...(showApprovals && !queue.error ? [{ value: "approvals", label: `Approvals${queue.data?.length ? ` (${queue.data.length})` : ""}` }] : []),
+          ...(can("time.unlock") ? [{ value: "unlock", label: "Unlock" }] : []),
         ]}
       />
       {tab === "week" && <MyWeek date={date} setDate={setDate} />}
@@ -68,6 +71,7 @@ export default function TimesheetsPage() {
         />
       )}
       {tab === "approvals" && <Approvals queue={queue.data} loading={queue.loading} error={queue.error} reload={queue.reload} />}
+      {tab === "unlock" && <Unlock />}
     </div>
   );
 }
@@ -110,11 +114,11 @@ function MyWeek({ date, setDate }: { date: string; setDate: (d: string) => void 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => setDate(shiftDays(start, -7))}>
-            ←
+            <ChevronLeft />
           </Button>
           <div className="min-w-56 text-center font-medium">{weekLabel(sheet)}</div>
           <Button variant="secondary" onClick={() => setDate(shiftDays(start, 7))} disabled={isFuture}>
-            →
+            <ChevronRight />
           </Button>
           <Button variant="ghost" onClick={() => setDate(today())}>
             This week
@@ -146,7 +150,7 @@ function MyWeek({ date, setDate }: { date: string; setDate: (d: string) => void 
 
       <div className="grid gap-3 md:grid-cols-7">
         {days.map((d) => (
-          <Card key={d.day} className={cn("flex min-h-40 flex-col p-2.5", d.day === today() && "border-primary/50")}>
+          <Card key={d.day} className={cn("flex min-h-40 flex-col p-2.5", d.day === today() && "border-accent/50")}>
             <div className="mb-2 flex items-baseline justify-between">
               <div>
                 <div className="text-xs font-medium">{d.label}</div>
@@ -160,7 +164,7 @@ function MyWeek({ date, setDate }: { date: string; setDate: (d: string) => void 
                 return (
                   <div key={l._id} className={cn("rounded-md border p-1.5 text-xs", l.status === "rejected" && "border-danger/40 bg-danger/5")}>
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-primary">{wi?.key ?? "—"}</span>
+                      <span className="font-mono text-accent">{wi?.key ?? "—"}</span>
                       <span className="font-semibold tabular-nums">{l.hours}h</span>
                     </div>
                     <div className="truncate text-muted" title={wi?.title}>
@@ -176,7 +180,7 @@ function MyWeek({ date, setDate }: { date: string; setDate: (d: string) => void 
                             Edit
                           </button>
                           <button className="cursor-pointer text-muted hover:text-danger" onClick={() => remove(l)}>
-                            ×
+                            <X className="size-4" />
                           </button>
                         </span>
                       )}
@@ -250,7 +254,7 @@ function LogModal({ log, date: initialDate, onClose, onSaved }: { log?: TimeLog;
       <form onSubmit={submit} className="space-y-4">
         {log ? (
           <div className="rounded-md bg-surface-2 px-3 py-2">
-            <span className="font-mono text-primary">{wi?.key}</span> {wi?.title}
+            <span className="font-mono text-accent">{wi?.key}</span> {wi?.title}
           </div>
         ) : (
           <Field label="Work item">
@@ -357,6 +361,70 @@ function Approvals({ queue, loading, error, reload }: { queue: QueueRow[] | null
   );
 }
 
+function Unlock() {
+  const { data, error, loading, reload } = useApi<UnlockRow[]>("/timesheets/unlockable");
+  const [open, setOpen] = useState<UnlockRow | null>(null);
+  const [unlocking, setUnlocking] = useState<UnlockRow | null>(null);
+  const [reason, setReason] = useState("");
+  const action = useAction();
+  if (loading && !data) return <Spinner />;
+
+  const unlock = () =>
+    action.run(async () => {
+      await api(`/timesheets/${unlocking!.timesheetId}/unlock`, { body: { reason: reason.trim() } });
+      setUnlocking(null);
+      setReason("");
+      reload();
+    });
+
+  return (
+    <div className="space-y-3">
+      <p className="text-muted">Unlocking returns submitted and approved entries to draft so the owner can correct them. A reason is required and is audited.</p>
+      <ErrorText error={error} />
+      <Table head={["Person", "Week", "Projects", "Hours", "Status", ""]} empty={!data?.length}>
+        {(data ?? []).map((t) => (
+          <tr key={t.timesheetId}>
+            <Td className="font-medium">{t.user?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">{weekLabel(t)}</Td>
+            <Td className="text-muted">{t.projects.join(", ") || "—"}</Td>
+            <Td className="tabular-nums">{t.hours}h</Td>
+            <Td>
+              <Badge>{t.status}</Badge>
+            </Td>
+            <Td>
+              <div className="flex justify-end gap-1.5">
+                <Button size="sm" variant="secondary" onClick={() => setOpen(t)}>
+                  View
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => setUnlocking(t)}>
+                  Unlock
+                </Button>
+              </div>
+            </Td>
+          </tr>
+        ))}
+      </Table>
+      {open && <SheetModal row={open} onClose={() => setOpen(null)} onChanged={reload} />}
+      <Modal open={!!unlocking} onClose={() => setUnlocking(null)} title={`Unlock ${unlocking?.user?.name ?? "timesheet"}${unlocking ? ` · ${weekLabel(unlocking)}` : ""}`}>
+        <div className="space-y-4">
+          <Field label="Reason for unlocking">
+            <Textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} maxLength={1000} />
+          </Field>
+          <ErrorText error={action.error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setUnlocking(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={action.busy || reason.trim().length < 3} onClick={unlock}>
+              {action.busy ? "Unlocking…" : "Unlock"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
 function SheetModal({ row, onClose, onChanged }: { row: QueueRow; onClose: () => void; onChanged: () => void }) {
   const { can } = useAuth();
   const { data: sheet, error, loading, reload } = useApi<Timesheet>(`/timesheets/${row.timesheetId}`);
@@ -427,7 +495,7 @@ function SheetModal({ row, onClose, onChanged }: { row: QueueRow; onClose: () =>
                           <span className="text-xs text-muted">{project?.code}</span>{" "}
                           {wi ? (
                             <Link href={`/work-items/${wi._id}`} className="hover:underline">
-                              <span className="font-mono text-xs text-primary">{wi.key}</span> {wi.title}
+                              <span className="font-mono text-xs text-accent">{wi.key}</span> {wi.title}
                             </Link>
                           ) : (
                             "—"

@@ -7,7 +7,7 @@ import { Comment } from "../comments/comment.model.js";
 import { Milestone } from "../milestones/milestone.model.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Release } from "../releases/release.model.js";
-import { authorize, fieldAccess, loadVisibleProject, matchingGrants, visibleProjects } from "../roles/authorization.service.js";
+import { authorize, fieldAccess, loadVisibleProject, matchingGrants, visibleProjects, workItemFilter } from "../roles/authorization.service.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
 import { Role } from "../roles/role.model.js";
 import { grantBinding, revokeBinding } from "../roles/roles.service.js";
@@ -17,6 +17,7 @@ import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { Workspace } from "../workspaces/workspace.model.js";
+import { ProjectCounter } from "./project-counter.model.js";
 import { Project } from "./project.model.js";
 
 const TRANSITIONS: Record<string, string[]> = {
@@ -67,9 +68,13 @@ export async function sanitizeProject(user: AuthUser, project: any) {
   return result;
 }
 
-async function validateCustomFields(orgId: string, type: string, values: Record<string, any> = {}) {
+export async function customFieldDefs(orgId: string, type: string, entity = "project") {
   const org = await Organization.findById(orgId).lean();
-  const defs = (org?.customFields ?? []).filter((f) => f.entity === "project" && (f.projectType === "both" || f.projectType === type));
+  return (org?.customFields ?? []).filter((f) => f.entity === entity && (f.projectType === "both" || f.projectType === type));
+}
+
+export async function validateCustomFields(orgId: string, type: string, values: Record<string, any> = {}, entity = "project") {
+  const defs = await customFieldDefs(orgId, type, entity);
   for (const def of defs) {
     const value = values[def.key];
     if (def.required && (value === undefined || value === null || value === "")) throw new HttpError(400, `Custom field ${def.label} is required`);
@@ -118,8 +123,20 @@ function toServiceDetails(details: any) {
 
 async function nextProjectCode(orgId: string, type: string) {
   const prefix = type === "product" ? "PRD" : "SVC";
-  const count = await Project.countDocuments({ orgId, code: new RegExp(`^${prefix}-`) });
-  return `${prefix}-${String(count + 1).padStart(3, "0")}`;
+  if (!(await ProjectCounter.exists({ orgId, prefix }))) {
+    const codes = await Project.find({ orgId, code: new RegExp(`^${prefix}-[0-9]+$`) }).select("code").lean();
+    const max = codes.reduce((m, p) => Math.max(m, Number(p.code.split("-")[1])), 0);
+    await ProjectCounter.updateOne({ orgId, prefix }, { $setOnInsert: { seq: max } }, { upsert: true }).catch((err) => {
+      if (err?.code !== 11000) throw err;
+    });
+  }
+  const counter = await ProjectCounter.findOneAndUpdate({ orgId, prefix }, { $inc: { seq: 1 } }, { returnDocument: "after", upsert: true }).lean();
+  return `${prefix}-${String(counter!.seq).padStart(3, "0")}`;
+}
+
+export async function listCustomFieldDefs(user: AuthUser, type: string) {
+  if (user.isExternal) throw new HttpError(403, "Not allowed");
+  return customFieldDefs(user.orgId, type);
 }
 
 export async function listProjects(user: AuthUser, query: any) {
@@ -150,8 +167,47 @@ export async function getProject(user: AuthUser, projectId: string) {
       WorkItem.countDocuments({ projectId, dueDate: { $lt: new Date() }, status: { $nin: ["done", "cancelled", "accepted"] }, archivedAt: null }),
     ]);
     result.summary = { milestones, openItems, overdueItems };
+    result.customFieldDefs = user.isExternal ? [] : await customFieldDefs(user.orgId, project.type);
   }
   return result;
+}
+
+export async function getRoadmap(user: AuthUser, projectId: string) {
+  const project = await loadVisibleProject(user, projectId);
+  if (project.type !== "product") throw new HttpError(422, "Roadmaps only apply to product projects");
+  const access = await workItemFilter(user, project);
+  if (access === null) throw new HttpError(404, "Project not found");
+
+  const [epics, releases] = await Promise.all([
+    WorkItem.find({ projectId: project._id, type: "epic", archivedAt: null, ...access }).select("key title status priority startDate dueDate releaseId storyPoints").sort({ dueDate: 1 }).lean(),
+    Release.find({ projectId: project._id, status: { $ne: "cancelled" } }).select("name version status releaseDate").sort({ releaseDate: 1 }).lean(),
+  ]);
+  const epicIds = epics.map((e) => e._id);
+  const stats = await WorkItem.aggregate([
+    { $match: { projectId: project._id, archivedAt: null, ancestorIds: { $in: epicIds }, status: { $ne: "cancelled" } } },
+    { $unwind: "$ancestorIds" },
+    { $match: { ancestorIds: { $in: epicIds } } },
+    {
+      $group: {
+        _id: "$ancestorIds",
+        total: { $sum: 1 },
+        done: { $sum: { $cond: [{ $in: ["$status", ["done", "accepted"]] }, 1, 0] } },
+        points: { $sum: { $ifNull: ["$storyPoints", 0] } },
+        donePoints: { $sum: { $cond: [{ $in: ["$status", ["done", "accepted"]] }, { $ifNull: ["$storyPoints", 0] }, 0] } },
+      },
+    },
+  ]);
+  const byEpic = new Map(stats.map((s) => [s._id.toString(), s]));
+  return {
+    targetQuarter: project.productDetails?.targetQuarter,
+    themes: project.productDetails?.roadmap ?? [],
+    releases,
+    epics: epics.map((e) => {
+      const s = byEpic.get(e._id.toString());
+      const percent = s?.total ? Math.round((s.done / s.total) * 100) : e.status === "done" ? 100 : 0;
+      return { ...e, progress: { total: s?.total ?? 0, done: s?.done ?? 0, points: s?.points ?? 0, donePoints: s?.donePoints ?? 0, percent } };
+    }),
+  };
 }
 
 export async function createProject(user: AuthUser, data: any) {
@@ -239,9 +295,10 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
     project.health = { ...data.health, updatedBy: user.id, updatedAt: new Date() };
   }
 
-  if (data.restricted !== undefined || data.customFields !== undefined) {
+  if (data.restricted !== undefined || data.customFields !== undefined || data.wipLimits !== undefined) {
     await authorize(user, "project.settings.manage", target);
     if (data.restricted !== undefined) project.restricted = data.restricted;
+    if (data.wipLimits !== undefined) project.set("wipLimits", Object.fromEntries(Object.entries(data.wipLimits).filter(([, v]) => Number(v) > 0)));
     if (data.customFields !== undefined) {
       await validateCustomFields(user.orgId, project.type, data.customFields);
       project.set("customFields", data.customFields);

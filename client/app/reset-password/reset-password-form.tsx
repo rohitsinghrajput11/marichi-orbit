@@ -27,7 +27,7 @@ export function ResetPasswordForm() {
   if (!token) {
     return (
       <AuthCard title="Invalid link" subtitle="This reset link is missing its token.">
-        <Link href="/forgot-password" className="text-primary">
+        <Link href="/forgot-password" className="text-accent">
           Request a new link
         </Link>
       </AuthCard>
@@ -39,7 +39,7 @@ export function ResetPasswordForm() {
       {done ? (
         <div className="space-y-4">
           <p className="rounded-md bg-success/10 px-3 py-2 text-success">Password updated. Sign in with your new password.</p>
-          <Link href="/login" className="block text-center text-primary">
+          <Link href="/login" className="block text-center text-accent">
             Go to sign in
           </Link>
         </div>

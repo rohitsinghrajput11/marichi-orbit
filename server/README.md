@@ -47,7 +47,10 @@ Bootstrap is skipped when the email already exists and refuses to run in product
 | `AUTH_RATE_LIMIT` | no | Auth requests per 15 min per IP (default 20) |
 | `UPLOAD_DIR` | no | Local attachment storage (default `./storage/uploads`) |
 | `JOBS_ENABLED` | no | `false` disables the in-process scheduler |
+| `EMAIL_DRIVER` | no | `log` (default, prints to console) or `smtp` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | with `smtp` | SMTP / SendGrid relay settings |
 | `SSO_GOOGLE_*`, `SSO_MICROSOFT_*` | no | See SSO below |
+| `SSO_CALLBACK_BASE_URL` | no | Public base URL the IdP redirects to (default `APP_BASE_URL`, which proxies `/api/v1`) |
 
 ### Transactions
 
@@ -91,17 +94,26 @@ Request flow: `requireAuth` → Zod `validate` → controller → service (calls
 - Invitations and password resets use single-use, expiring, hashed tokens.
 - TOTP 2FA (otplib) is mandatory for roles in `organization.mfaRequiredRoles`
   (default SA, OA, SEC, FN, PG, AM, PM, PD). Secrets are AES-256-GCM encrypted; 8 recovery codes stored hashed.
-- Emails go through `sendEmail()` in `modules/notifications/notification.service.ts`, which currently **logs to
-  the console only** (dev adapter). Notification records show `emailStatus: "logged"`. To send real email,
-  replace that function with an SMTP/SendGrid call.
+- Emails go through `modules/notifications/mailer.ts`. With `EMAIL_DRIVER=smtp` they are sent with nodemailer
+  (works with any SMTP server or SendGrid's SMTP relay); the default `log` driver prints them to the console.
+  Each notification records `emailStatus` (`logged`, `sent`, `failed`, `not_sent`). Users can switch email
+  notifications off with `PATCH /users/me { emailNotifications: false }`.
+- Email ownership is verified by the invitation link (accounts are invite-only) or by the SSO provider.
 
-### SSO (not active)
+### SSO (Google Workspace, Microsoft Entra ID)
 
-`GET /api/v1/auth/sso/:provider` returns **501** because no provider is configured; SSO is not implemented
-end-to-end. To add it: register OIDC apps in Google Workspace / Microsoft Entra ID, set
-`SSO_GOOGLE_CLIENT_ID/SECRET` or `SSO_MICROSOFT_TENANT_ID/CLIENT_ID/CLIENT_SECRET`, and implement the
-authorization-code + PKCE callback in `auth.service.ts#ssoStart` (link by verified email to invited users,
-then call `createSession`).
+OIDC authorization code flow with PKCE, state and nonce, in `modules/auth/sso.service.ts`.
+
+1. Register an OAuth client in Google Cloud or an app registration in Entra ID. Redirect URI:
+   `<SSO_CALLBACK_BASE_URL>/api/v1/auth/sso/google/callback` (or `/microsoft/callback`).
+2. Set `SSO_GOOGLE_CLIENT_ID/SECRET` or `SSO_MICROSOFT_TENANT_ID/CLIENT_ID/CLIENT_SECRET`.
+3. The login page shows a button for each configured provider (`GET /auth/sso/providers`).
+
+The ID token comes straight from the provider's token endpoint over TLS; issuer, audience, expiry, nonce,
+Google `email_verified` and the Entra tenant are checked. Users must already exist (invited); the first SSO
+sign-in activates an invited account and links the provider subject, after which the link cannot be swapped.
+The callback hands the browser a one-time code (2 min) that `POST /auth/sso/exchange` trades for the normal
+login response, so 2FA rules still apply.
 
 ## Authorization (PRD Part B)
 
@@ -178,9 +190,9 @@ instance if you scale horizontally.
 
 ## Not implemented / outstanding
 
-- SSO login flow (interface and 501 response only), SCIM (P2), Slack/Teams, Git, calendar and accounting
+- SCIM (P2), Slack/Teams, Git, calendar and accounting
   integrations (P1), public API tokens and webhooks (P1), groups/IdP group sync.
-- Real email delivery (dev console adapter only) and object-storage adapter.
+- Object-storage adapter for attachments.
 - PDF output for status reports (JSON only), Excel import (CSV only), expenses (P2), automation rules (P2),
   AI task drafting (P2), project wiki (P1), saved views, custom per-project-type workflows (AD-3; the default
   A7.4 workflow is enforced), recurring tasks (TK-7).

@@ -1,4 +1,5 @@
 import { parse } from "csv-parse/sync";
+import ExcelJS from "exceljs";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
@@ -8,6 +9,7 @@ import { Milestone } from "../milestones/milestone.model.js";
 import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
+import { customFieldDefs, validateCustomFields } from "../projects/project.service.js";
 import { Release } from "../releases/release.model.js";
 import { authorize, can, loadVisibleProject, matchingGrants, visibleProjects, workItemFilter } from "../roles/authorization.service.js";
 import { Sprint } from "../sprints/sprint.model.js";
@@ -16,6 +18,7 @@ import { User } from "../users/user.model.js";
 import { WorkItemDependency } from "./work-item-dependency.model.js";
 import { WorkItemHistory } from "./work-item-history.model.js";
 import { WorkItem } from "./work-item.model.js";
+import { RoleBinding } from "../roles/role-binding.model.js";
 
 const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
   product: {
@@ -43,6 +46,7 @@ const TRANSITIONS: Record<string, string[]> = {
   blocked: ["backlog", "todo", "in_progress", "cancelled"],
   done: ["in_progress"],
   cancelled: ["backlog"],
+  rejected: ["in_progress", "cancelled"],
   submitted_to_client: [],
   accepted: [],
 };
@@ -73,6 +77,7 @@ const TRACKED_FIELDS = [
 ];
 
 const MAX_DEPTH = 4;
+const PRIORITY_ORDER = ["critical", "high", "medium", "low"];
 
 function toAuthUser(u: any): AuthUser {
   return {
@@ -163,6 +168,7 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
 
   const hierarchy = await validateParent(project, data.type, data.parentId);
   await validateLinks(project, data);
+  await validateCustomFields(user.orgId, project.type, data.customFields, "work_item");
 
   if (project.type === "service" && !data.dueDate && !isRequest) throw new HttpError(400, "Due date is required for service project items");
   if (data.startDate && data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) throw new HttpError(400, "Due date cannot be before start date");
@@ -209,6 +215,13 @@ async function isReviewer(user: AuthUser, project: any, workItem: any) {
   return grants.some((g) => !g.conditions.includes("own_item") && !g.conditions.includes("assigned_only"));
 }
 
+async function assertWipLimit(project: any, status: string) {
+  const limit = Number(project.wipLimits?.[status] ?? 0);
+  if (!limit) return;
+  const count = await WorkItem.countDocuments({ projectId: project._id, status, archivedAt: null });
+  if (count >= limit) throw new HttpError(409, `WIP limit reached for ${status}`);
+}
+
 async function validateTransition(user: AuthUser, project: any, item: any, next: string, data: any) {
   if (!TRANSITIONS[item.status]!.includes(next)) throw new HttpError(422, `Cannot move from ${item.status} to ${next}`);
   const assignee = data.assigneeId !== undefined ? data.assigneeId : item.assigneeId;
@@ -242,7 +255,10 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
     await authorize(user, "task.assign", { project, workItem, subjectUserId: data.assigneeId ?? undefined });
   }
   if (data.visibility !== undefined && data.visibility !== item.visibility) await authorize(user, "task.share", { project, workItem });
-  if (data.status && data.status !== item.status) await validateTransition(user, project, workItem, data.status, data);
+  if (data.status && data.status !== item.status) {
+    await validateTransition(user, project, workItem, data.status, data);
+    await assertWipLimit(project, data.status);
+  }
   if (data.parentId !== undefined && data.parentId?.toString() !== item.parentId?.toString()) {
     const hierarchy = await validateParent(project, item.type, data.parentId, workItemId);
     const shift = hierarchy.depth - item.depth;
@@ -259,6 +275,10 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
     item.depth = hierarchy.depth;
   }
   await validateLinks(project, data);
+  if (data.customFields !== undefined) {
+    if (user.isExternal) throw new HttpError(403, "Clients cannot edit custom fields");
+    await validateCustomFields(user.orgId, project.type, data.customFields, "work_item");
+  }
   const startDate = data.startDate !== undefined ? data.startDate : item.startDate;
   const dueDate = data.dueDate !== undefined ? data.dueDate : item.dueDate;
   if (startDate && dueDate && new Date(dueDate) < new Date(startDate)) throw new HttpError(400, "Due date cannot be before start date");
@@ -289,7 +309,38 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   if (changes.length > 0) {
     await notifyWatchers(user, item, project, `${item.key} updated: ${changes.map((c) => c.field).join(", ")}`, changes.some((c) => c.field === "status") ? "status_changed" : "general");
   }
+  if (item.status === "done" && workItem.status !== "done") {
+    await notifyClientMembersOfCompletion(user, item, project);
+  }
   return item;
+}
+
+async function notifyClientMembersOfCompletion(user: AuthUser, item: any, project: any) {
+  if (!project.clientId) return;
+
+  const bindings = await RoleBinding.find({
+    orgId: project.orgId,
+    status: "active",
+    roleCode: { $in: ["CL", "CT", "GU"] },
+    $or: [
+      { projectId: project._id },
+      { scopeType: "client", scopeId: project.clientId },
+    ],
+  })
+    .select("userId")
+    .lean();
+
+  await notify({
+    userIds: bindings.map((binding) => binding.userId),
+    orgId: user.orgId,
+    type: "work_item_completed",
+    title: `${item.key} completed: ${item.title}`,
+    message: `${item.key} in ${project.name} was marked as done.`,
+    entityType: "WorkItem",
+    entityId: item._id,
+    projectId: project._id,
+    skipUserId: user.id,
+  });
 }
 
 export async function notifyWatchers(user: AuthUser, item: any, project: any, title: string, type: string) {
@@ -319,6 +370,7 @@ export async function listWorkItems(user: AuthUser, projectId: string, query: an
   if (query.parentId) filter.parentId = query.parentId === "root" ? null : query.parentId;
   if (query.visibility) filter.visibility = query.visibility;
   if (query.label) filter.labels = query.label;
+  if (query.needsReassignment !== undefined) filter.needsReassignment = query.needsReassignment ? true : { $ne: true };
   if (query.overdue) {
     filter.dueDate = { $lt: new Date() };
     filter.status = OPEN;
@@ -331,6 +383,21 @@ export async function listWorkItems(user: AuthUser, projectId: string, query: an
   }
 
   const sortField = query.sort?.replace("-", "") ?? "createdAt";
+  if (sortField === "priority") {
+    const [ranked, total] = await Promise.all([
+      WorkItem.aggregate([
+        { $match: WorkItem.where(filter).cast(WorkItem) },
+        { $addFields: { priorityRank: { $indexOfArray: [PRIORITY_ORDER, "$priority"] } } },
+        { $sort: { priorityRank: query.sort.startsWith("-") ? -1 : 1, createdAt: -1 } },
+        { $skip: (query.page - 1) * query.limit },
+        { $limit: query.limit },
+        { $project: { priorityRank: 0 } },
+      ]),
+      WorkItem.countDocuments(filter),
+    ]);
+    const items = await WorkItem.populate(ranked, { path: "assigneeId", select: "name email" });
+    return { items: items.map((i: any) => sanitizeWorkItem(user, i)), total, page: query.page, limit: query.limit };
+  }
   const [items, total] = await Promise.all([
     WorkItem.find(filter)
       .sort({ [sortField]: query.sort?.startsWith("-") ? -1 : 1 })
@@ -377,6 +444,7 @@ export async function getWorkItem(user: AuthUser, workItemId: string) {
       checklist: workItem.checklist.length ? Math.round((checklistDone / workItem.checklist.length) * 100) : null,
     },
     timeLoggedHours: user.isExternal ? undefined : timeLogged[0]?.hours ?? 0,
+    customFieldDefs: user.isExternal ? [] : await customFieldDefs(user.orgId, project.type, "work_item"),
     dependencies: user.isExternal ? [] : dependencies,
     dependents: user.isExternal ? [] : dependents,
   };
@@ -428,6 +496,7 @@ export async function duplicateWorkItem(user: AuthUser, workItemId: string) {
     milestoneId: workItem.milestoneId?.toString(),
     labels: workItem.labels,
     visibility: workItem.visibility,
+    customFields: workItem.customFields,
   });
 }
 
@@ -554,10 +623,37 @@ export async function bulkUpdate(user: AuthUser, projectId: string, data: any) {
   return { updated: results.filter((r) => r.status === "updated").length, results };
 }
 
-export async function importCsv(user: AuthUser, projectId: string, csv: string, dryRun: boolean) {
+async function xlsxRows(base64: string) {
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(Buffer.from(base64, "base64") as any);
+  } catch {
+    throw new HttpError(400, "Could not read the spreadsheet");
+  }
+  const sheet = workbook.worksheets[0];
+  if (!sheet) return [];
+  const cell = (value: any): string => {
+    if (value === null || value === undefined) return "";
+    if (value instanceof Date) return value.toISOString().slice(0, 10);
+    if (typeof value === "object") return String(value.text ?? value.result ?? value.richText?.map((r: any) => r.text).join("") ?? "");
+    return String(value);
+  };
+  const headers: string[] = [];
+  sheet.getRow(1).eachCell({ includeEmpty: true }, (c, col) => (headers[col] = cell(c.value).trim()));
+  const rows: Record<string, string>[] = [];
+  sheet.eachRow((row, index) => {
+    if (index === 1) return;
+    const record: Record<string, string> = {};
+    headers.forEach((h, col) => h && (record[h] = cell(row.getCell(col).value).trim()));
+    if (Object.values(record).some((v) => v)) rows.push(record);
+  });
+  return rows;
+}
+
+export async function importCsv(user: AuthUser, projectId: string, csv: string | undefined, dryRun: boolean, xlsx?: string) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "task.bulk", { project });
-  const rows = parse(csv, { columns: true, skip_empty_lines: true, trim: true, bom: true }) as Record<string, string>[];
+  const rows = xlsx ? await xlsxRows(xlsx) : (parse(csv ?? "", { columns: true, skip_empty_lines: true, trim: true, bom: true }) as Record<string, string>[]);
   if (rows.length > 1000) throw new HttpError(400, "At most 1000 rows per import");
 
   const users = await User.find({ orgId: user.orgId, status: "active" }).select("email").lean();

@@ -46,3 +46,7 @@ export const acceptInvitationSchema = z.object({
   password: z.string().min(12),
   name: z.string().min(1).max(120).optional(),
 });
+
+export const ssoExchangeSchema = z.object({
+  code: z.string().min(1).max(200),
+});

@@ -166,7 +166,7 @@ function VelocityBars({ sprints }: { sprints: Velocity["sprints"] }) {
           <span className="truncate text-muted">{s.name}</span>
           <div className="space-y-0.5">
             <div className="h-1.5 rounded-full bg-muted/30" style={{ width: `${(s.committed / max) * 100}%` }} />
-            <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(s.completed / max) * 100}%` }} />
+            <div className="h-1.5 rounded-full bg-accent" style={{ width: `${(s.completed / max) * 100}%` }} />
           </div>
           <span className="text-right tabular-nums">
             {s.completed}/{s.committed}
@@ -178,7 +178,7 @@ function VelocityBars({ sprints }: { sprints: Velocity["sprints"] }) {
           <span className="h-2 w-3 rounded bg-muted/30" /> Committed
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded bg-primary" /> Completed
+          <span className="h-2 w-3 rounded bg-accent" /> Completed
         </span>
       </div>
     </div>
@@ -219,16 +219,16 @@ function BurndownChart({ sprintId }: { sprintId: string }) {
           {last.date.slice(5)}
         </text>
         <path d={line("ideal")} fill="none" stroke="currentColor" strokeOpacity={0.6} strokeDasharray="4 4" strokeWidth={1.5} />
-        <path d={line("remaining")} fill="none" className="stroke-primary" strokeWidth={2} />
+        <path d={line("remaining")} fill="none" className="stroke-accent" strokeWidth={2} />
         {data.days.map((d, i) => (
-          <circle key={d.date} cx={x(i)} cy={y(d.remaining)} r={2.5} className="fill-primary">
+          <circle key={d.date} cx={x(i)} cy={y(d.remaining)} r={2.5} className="fill-accent">
             <title>{`${d.date}: ${d.remaining} remaining (ideal ${d.ideal})`}</title>
           </circle>
         ))}
       </svg>
       <div className="mt-1 flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 bg-primary" /> Remaining ({last.remaining})
+          <span className="h-0.5 w-4 bg-accent" /> Remaining ({last.remaining})
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 border-t border-dashed border-current" /> Ideal

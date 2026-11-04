@@ -66,7 +66,7 @@ export function SearchResults() {
             <Section title="Projects" count={data.projects.length}>
               {data.projects.map((p) => (
                 <Link key={p._id} href={`/projects/${p._id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
-                  <span className="font-mono text-xs text-primary">{p.code}</span>
+                  <span className="font-mono text-xs text-accent">{p.code}</span>
                   <span className="font-medium">{p.name}</span>
                 </Link>
               ))}
@@ -74,7 +74,7 @@ export function SearchResults() {
             <Section title="Work items" count={data.workItems.length}>
               {data.workItems.map((w) => (
                 <Link key={w._id} href={`/work-items/${w._id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
-                  <span className="font-mono text-xs text-primary">{w.key}</span>
+                  <span className="font-mono text-xs text-accent">{w.key}</span>
                   <span className="min-w-0 flex-1 truncate">{w.title}</span>
                   <span className="text-xs text-muted">{labelize(w.type)}</span>
                   <Badge>{w.status}</Badge>

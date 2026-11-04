@@ -1,23 +1,29 @@
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { Attachment } from "../attachments/attachment.model.js";
+import { AuditEvent } from "../audit/audit-event.model.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { Client } from "../clients/client.model.js";
 import { Comment } from "../comments/comment.model.js";
-import { getProjectBudget } from "../finance/finance.service.js";
+import { computeFinancials, getProjectBudget, invoiceExport } from "../finance/finance.service.js";
 import { Milestone } from "../milestones/milestone.model.js";
+import { listMilestones } from "../milestones/milestone.service.js";
 import { notify } from "../notifications/notification.service.js";
+import { Organization } from "../organizations/organization.model.js";
 import { Risk } from "../risks/risk.model.js";
-import { authorize, can, loadVisibleProject, visibleProjects, workItemFilter } from "../roles/authorization.service.js";
+import { authorize, can, fieldAccess, loadVisibleProject, visibleProjects, workItemFilter } from "../roles/authorization.service.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
+import { Timesheet } from "../timesheets/timesheet.model.js";
 import { approvalQueue } from "../timesheets/timesheet.service.js";
 import { weekStart } from "../time-logs/time-log.service.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
+import { listUsers } from "../users/user.service.js";
 import { WorkItemDependency } from "../work-items/work-item-dependency.model.js";
 import { WorkItemHistory } from "../work-items/work-item-history.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { myWork, sanitizeWorkItem } from "../work-items/work-item.service.js";
-import { toCsv } from "./csv.js";
+import { buildExport, type ExportFormat } from "./export.js";
 import { StatusReport } from "./status-report.model.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -36,20 +42,33 @@ async function progressOf(projectId: any, access: Record<string, any> = {}) {
 
 export async function dashboard(user: AuthUser) {
   const work = await myWork(user, {});
+  const soon = Date.now() + 7 * DAY;
   const result: Record<string, any> = {
-    myWork: { open: work.length, overdue: work.filter((w: any) => w.overdue).length, dueThisWeek: work.filter((w: any) => w.dueDate && new Date(w.dueDate).getTime() < Date.now() + 7 * DAY).length },
+    myWork: { open: work.length, overdue: work.filter((w: any) => w.overdue).length, dueThisWeek: work.filter((w: any) => w.dueDate && new Date(w.dueDate).getTime() < soon).length },
   };
 
   const projects = await visibleProjects(user, { status: { $nin: ["archived", "cancelled"] } });
   if (user.isExternal) {
     result.projects = [];
+    result.awaitingAcceptance = [];
     for (const project of projects) {
       const access = await workItemFilter(user, project);
       if (access === null) continue;
       result.projects.push({ _id: project._id, code: project.code, name: project.name, status: project.status, progress: await progressOf(project._id, access) });
+      const pending = await WorkItem.find({ projectId: project._id, archivedAt: null, status: "submitted_to_client", ...access }).select("key title dueDate").lean();
+      result.awaitingAcceptance.push(...pending.map((i) => ({ ...i, projectCode: project.code })));
     }
     return result;
   }
+
+  const logs = await TimeLog.find({ userId: user.id, date: { $gte: weekStart(new Date()) } }).select("hours status billable").lean();
+  result.member = {
+    dueSoon: work
+      .filter((w: any) => w.dueDate && new Date(w.dueDate).getTime() < soon)
+      .slice(0, 10)
+      .map((w: any) => ({ _id: w._id, key: w.key, title: w.title, status: w.status, dueDate: w.dueDate, project: w.project, overdue: w.overdue })),
+    timeThisWeek: { total: logs.reduce((s, l) => s + l.hours, 0), billable: logs.filter((l) => l.billable).reduce((s, l) => s + l.hours, 0), byStatus: sumBy(logs, (l) => l.status, (l) => l.hours) },
+  };
 
   const queue = await approvalQueue(user);
   if (queue.length) result.pendingTimesheetApprovals = queue.length;
@@ -58,6 +77,13 @@ export async function dashboard(user: AuthUser) {
   if (managed.length) {
     result.managedProjects = [];
     for (const project of managed) result.managedProjects.push({ _id: project._id, code: project.code, name: project.name, health: project.health?.status, progress: await progressOf(project._id) });
+    const ids = managed.map((p) => p._id);
+    const [overdue, blocked] = await Promise.all([
+      WorkItem.find({ projectId: { $in: ids }, archivedAt: null, status: OPEN, dueDate: { $lt: new Date() } }).sort({ dueDate: 1 }).limit(10).select("key title status dueDate assigneeId").populate("assigneeId", "name").lean(),
+      WorkItem.find({ projectId: { $in: ids }, archivedAt: null, status: "blocked" }).sort({ updatedAt: -1 }).limit(10).select("key title blockedReason assigneeId").populate("assigneeId", "name").lean(),
+    ]);
+    result.overdueItems = overdue;
+    result.blockedItems = blocked;
   }
 
   if (await can(user, "report.view.portfolio")) {
@@ -67,15 +93,57 @@ export async function dashboard(user: AuthUser) {
       byHealth: countBy(projects, (p) => p.health?.status ?? "on_track"),
       byType: countBy(projects, (p) => p.type),
     };
+    result.atRiskProjects = projects
+      .filter((p) => ["at_risk", "off_track"].includes(p.health?.status ?? ""))
+      .map((p) => ({ _id: p._id, code: p.code, name: p.name, health: p.health?.status, reason: p.health?.reason, dueDate: p.dueDate }));
   }
 
-  if (await can(user, "report.view.financial")) {
-    result.budgetAlerts = projects
-      .filter((p) => p.type === "service" && (p.serviceDetails?.alertsSent?.length ?? 0) > 0)
-      .map((p) => ({ _id: p._id, code: p.code, highestThreshold: Math.max(...(p.serviceDetails!.alertsSent as number[])) }));
+  const financial = await can(user, "report.view.financial");
+  const alerts = [];
+  for (const p of projects) {
+    if (p.type !== "service" || !(p.serviceDetails?.alertsSent?.length ?? 0)) continue;
+    if (financial || (managed.includes(p) && (await can(user, "budget.view", { project: p })))) alerts.push({ _id: p._id, code: p.code, highestThreshold: Math.max(...(p.serviceDetails!.alertsSent as number[])) });
+  }
+  if (financial || managed.length) result.budgetAlerts = alerts;
+
+  const showMargin = await can(user, "margin.view");
+  if (financial || showMargin) {
+    const service = projects.filter((p) => p.type === "service").slice(0, 100);
+    const burn = [];
+    const totals: Record<string, { currency: string; revenue: number; cost: number; margin: number }> = {};
+    for (const project of service) {
+      const f = await computeFinancials(project);
+      const access = await fieldAccess(user, project);
+      burn.push({ _id: project._id, code: project.code, name: project.name, currency: f.currency, hoursBurnPercent: f.hours.burnPercent, moneyBurnPercent: access.budgetMoney ? f.money.burnPercent : undefined, forecastExhaustionDate: f.forecastExhaustionDate });
+      if (showMargin && access.margin) {
+        const t = (totals[f.currency] ??= { currency: f.currency, revenue: 0, cost: 0, margin: 0 });
+        t.revenue += Number(f.margin.revenue);
+        t.cost += Number(f.margin.cost);
+        t.margin += Number(f.margin.margin);
+      }
+    }
+    if (financial) result.budgetBurn = burn.sort((a, b) => (b.hoursBurnPercent ?? 0) - (a.hoursBurnPercent ?? 0));
+    if (showMargin) result.financialTotals = Object.values(totals).map((t) => ({ ...t, marginPercent: t.revenue ? Math.round((t.margin / t.revenue) * 1000) / 10 : null }));
+  }
+
+  if (financial) {
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const ready = await TimeLog.find({ projectId: { $in: projects.filter((p) => p.type === "service").map((p) => p._id) }, status: "approved", billable: true, date: { $gte: monthStart } }).select("hours").lean();
+    result.invoiceReadyHours = Math.round(ready.reduce((s, l) => s + l.hours, 0) * 100) / 100;
     result.billingMilestonesReady = await Milestone.countDocuments({ orgId: user.orgId, billingStatus: "ready_for_invoice" });
   }
+
+  if (await can(user, "time.unlock")) {
+    const unlocked = await Timesheet.find({ orgId: user.orgId, "history.action": "unlocked" }).select("history").lean();
+    result.pendingTimesheetUnlocks = unlocked.filter((t) => t.history.at(-1)?.action === "unlocked").length;
+  }
   return result;
+}
+
+function sumBy<T>(items: T[], key: (item: T) => string, value: (item: T) => number) {
+  const out: Record<string, number> = {};
+  for (const item of items) out[key(item)] = (out[key(item)] ?? 0) + value(item);
+  return out;
 }
 
 function countBy<T>(items: T[], key: (item: T) => string) {
@@ -86,14 +154,17 @@ function countBy<T>(items: T[], key: (item: T) => string) {
 
 export async function portfolio(user: AuthUser, query: any) {
   await authorize(user, "report.view.portfolio", query.workspaceId ? { workspaceId: query.workspaceId } : query.clientId ? { clientId: query.clientId } : {});
-  const filter: Record<string, any> = { status: { $ne: "archived" } };
+  const filter: Record<string, any> = { status: query.status ?? { $ne: "archived" } };
   if (query.workspaceId) filter.workspaceId = query.workspaceId;
   if (query.clientId) filter.clientId = query.clientId;
   if (query.type) filter.type = query.type;
+  if (query.health) filter["health.status"] = query.health === "on_track" ? { $in: ["on_track", null] } : query.health;
+  if (query.ownerId) filter.ownerId = query.ownerId;
+  if (query.projectManagerId) filter.projectManagerId = query.projectManagerId;
   const projects = await visibleProjects(user, filter);
-  const owners = new Map((await User.find({ _id: { $in: projects.map((p) => p.ownerId) } }).select("name").lean()).map((u) => [u._id.toString(), u.name]));
+  const owners = new Map((await User.find({ _id: { $in: projects.flatMap((p) => [p.ownerId, p.projectManagerId]) } }).select("name").lean()).map((u) => [u._id.toString(), u.name]));
 
-  const rows = [];
+  const rows: any[] = [];
   for (const project of projects) {
     const milestones = await Milestone.find({ projectId: project._id }).select("status dueDate").lean();
     rows.push({
@@ -104,13 +175,27 @@ export async function portfolio(user: AuthUser, query: any) {
       status: project.status,
       health: project.health?.status ?? "on_track",
       owner: owners.get(project.ownerId?.toString() ?? ""),
+      projectManager: owners.get(project.projectManagerId?.toString() ?? ""),
       dueDate: project.dueDate,
       progress: await progressOf(project._id),
       milestones: { total: milestones.length, completed: milestones.filter((m) => m.status === "completed").length, late: milestones.filter((m) => m.status !== "completed" && m.dueDate && m.dueDate < new Date()).length },
     });
   }
+  const groupBy: "type" | "status" | "health" = query.groupBy ?? "status";
+  const groups = Object.entries(countBy(rows, (r) => r[groupBy])).map(([key, count]) => {
+    const members = rows.filter((r) => r[groupBy] === key);
+    return {
+      key,
+      count,
+      percentComplete: Math.round(members.reduce((s, r) => s + r.progress.percent, 0) / count),
+      overdueItems: members.reduce((s, r) => s + r.progress.overdue, 0),
+      lateMilestones: members.reduce((s, r) => s + r.milestones.late, 0),
+    };
+  });
   return {
     summary: { total: rows.length, byType: countBy(rows, (r) => r.type), byStatus: countBy(rows, (r) => r.status), byHealth: countBy(rows, (r) => r.health) },
+    groupBy,
+    groups,
     projects: rows,
   };
 }
@@ -317,21 +402,25 @@ export async function getStatusReport(user: AuthUser, reportId: string) {
   return user.isExternal ? { ...result, snapshot: externalSnapshot(result.snapshot) } : result;
 }
 
-async function auditExport(user: AuthUser, kind: string, rows: number, projectId?: any) {
-  await recordAudit({ user, action: "data.exported", entityType: "Export", projectId, metadata: { kind, rows } });
+async function auditExport(user: AuthUser, kind: string, rows: number, format: ExportFormat, projectId?: any) {
+  await recordAudit({ user, action: "data.exported", entityType: "Export", projectId, metadata: { kind, rows, format } });
   if (rows > 10000) {
     const security = await RoleBinding.find({ orgId: user.orgId, roleCode: "SEC", status: "active" }).lean();
     await notify({ userIds: security.map((s) => s.userId), orgId: user.orgId, type: "general", title: `Bulk export alert: ${user.email} exported ${rows} ${kind} rows` });
   }
 }
 
-export async function exportWorkItems(user: AuthUser, projectId: string) {
+const day = (d?: Date | null) => d?.toISOString().slice(0, 10);
+
+export async function exportWorkItems(user: AuthUser, projectId: string, format: ExportFormat) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "report.export", { project });
   const access = (await workItemFilter(user, project)) ?? { _id: null };
   const items = await WorkItem.find({ projectId: project._id, archivedAt: null, ...access }).populate("assigneeId", "name").lean();
   const internal = !user.isExternal;
-  const headers = ["key", "title", "type", "status", "priority", "assignee", "startDate", "dueDate", "visibility", ...(internal ? ["estimateHours", "storyPoints", "labels"] : [])];
+  const org = internal ? await Organization.findById(user.orgId).select("customFields").lean() : null;
+  const fields = (org?.customFields ?? []).filter((f) => f.entity === "work_item" && (f.projectType === "both" || f.projectType === project.type));
+  const headers = ["key", "title", "type", "status", "priority", "assignee", "startDate", "dueDate", "visibility", ...(internal ? ["estimateHours", "storyPoints", "labels", ...fields.map((f) => f.label)] : [])];
   const rows = items.map((i: any) => [
     i.key,
     i.title,
@@ -339,13 +428,13 @@ export async function exportWorkItems(user: AuthUser, projectId: string) {
     i.status,
     i.priority,
     i.assigneeId?.name,
-    i.startDate?.toISOString().slice(0, 10),
-    i.dueDate?.toISOString().slice(0, 10),
+    day(i.startDate),
+    day(i.dueDate),
     i.visibility,
-    ...(internal ? [i.estimateHours, i.storyPoints, (i.labels ?? []).join(";")] : []),
+    ...(internal ? [i.estimateHours, i.storyPoints, (i.labels ?? []).join(";"), ...fields.map((f) => i.customFields?.[f.key])] : []),
   ]);
-  await auditExport(user, "work_items", rows.length, project._id);
-  return toCsv(headers, rows);
+  await auditExport(user, "work_items", rows.length, format, project._id);
+  return buildExport(format, `${project.code} work items`, headers, rows);
 }
 
 export async function exportTimeLogs(user: AuthUser, projectId: string, query: any) {
@@ -357,17 +446,79 @@ export async function exportTimeLogs(user: AuthUser, projectId: string, query: a
   if (query.from) filter.date.$gte = query.from;
   if (query.to) filter.date.$lte = query.to;
   const logs = await TimeLog.find(filter).populate("userId", "name").populate("workItemId", "key").sort({ date: 1 }).lean();
-  const rows = logs.map((l: any) => [l.date.toISOString().slice(0, 10), l.userId?.name, l.workItemId?.key, l.hours, l.billable, l.status, l.description]);
-  await auditExport(user, "time_logs", rows.length, project._id);
-  return toCsv(["date", "user", "workItem", "hours", "billable", "status", "description"], rows);
+  const rows = logs.map((l: any) => [day(l.date), l.userId?.name, l.workItemId?.key, l.hours, l.billable, l.status, l.description]);
+  await auditExport(user, "time_logs", rows.length, query.format, project._id);
+  return buildExport(query.format, `${project.code} time logs`, ["date", "user", "workItem", "hours", "billable", "status", "description"], rows);
 }
 
 export async function exportPortfolio(user: AuthUser, query: any) {
   const data = await portfolio(user, query);
   await authorize(user, "report.export");
-  const rows = data.projects.map((p) => [p.code, p.name, p.type, p.status, p.health, p.owner, p.dueDate?.toISOString().slice(0, 10), p.progress.percent, p.progress.overdue]);
-  await auditExport(user, "portfolio", rows.length);
-  return toCsv(["code", "name", "type", "status", "health", "owner", "dueDate", "percentComplete", "overdueItems"], rows);
+  const rows = data.projects.map((p) => [p.code, p.name, p.type, p.status, p.health, p.owner, p.projectManager, day(p.dueDate), p.progress.percent, p.progress.overdue]);
+  await auditExport(user, "portfolio", rows.length, query.format);
+  return buildExport(query.format, "Portfolio", ["code", "name", "type", "status", "health", "owner", "projectManager", "dueDate", "percentComplete", "overdueItems"], rows);
+}
+
+export async function exportMyWork(user: AuthUser, format: ExportFormat) {
+  const items = await myWork(user, {});
+  const rows = items.map((i: any) => [i.key, i.title, i.project, i.type, i.status, i.priority, day(i.dueDate), i.overdue]);
+  await auditExport(user, "my_work", rows.length, format);
+  return buildExport(format, "My work", ["key", "title", "project", "type", "status", "priority", "dueDate", "overdue"], rows);
+}
+
+export async function exportUsers(user: AuthUser, query: any) {
+  const { items } = await listUsers(user, { ...query, page: 1, limit: 10000 });
+  const showPhone = await can(user, "user.update");
+  const headers = ["name", "email", "designation", "department", "status", "external", ...(showPhone ? ["phone"] : []), "lastLoginAt"];
+  const rows = items.map((u: any) => [u.name, u.email, u.designation, u.department, u.status, u.isExternal, ...(showPhone ? [u.phone] : []), day(u.lastLoginAt)]);
+  await auditExport(user, "users", rows.length, query.format);
+  return buildExport(query.format, "Users", headers, rows);
+}
+
+export async function exportMilestones(user: AuthUser, projectId: string, format: ExportFormat) {
+  const project = await loadVisibleProject(user, projectId);
+  await authorize(user, "report.export", { project });
+  const milestones = await listMilestones(user, projectId);
+  const billing = !user.isExternal;
+  const money = billing && (await fieldAccess(user, project)).budgetMoney;
+  const headers = ["name", "kind", "status", "startDate", "dueDate", "completion", "itemCount", ...(billing ? ["billingMilestone", "billingStatus"] : []), ...(money ? ["billingAmount"] : [])];
+  const rows = milestones.map((m: any) => [
+    m.name,
+    m.kind,
+    m.status,
+    day(m.startDate),
+    day(m.dueDate),
+    m.completion,
+    m.itemCount,
+    ...(billing ? [m.isBillingMilestone, m.billingStatus] : []),
+    ...(money ? [m.billingAmount] : []),
+  ]);
+  await auditExport(user, "milestones", rows.length, format, project._id);
+  return buildExport(format, `${project.code} milestones`, headers, rows);
+}
+
+function flatten(value: any, section: string, rows: any[][]) {
+  for (const [key, val] of Object.entries(value ?? {})) {
+    if (val && typeof val === "object" && !(val instanceof Date)) flatten(val, key, rows);
+    else rows.push([section, key, val]);
+  }
+  return rows;
+}
+
+export async function exportFinancials(user: AuthUser, projectId: string, format: ExportFormat) {
+  const project = await loadVisibleProject(user, projectId);
+  await authorize(user, "report.export", { project });
+  const rows = flatten(await getProjectBudget(user, projectId), "summary", []);
+  await auditExport(user, "financial_summary", rows.length, format, project._id);
+  return buildExport(format, `${project.code} financial summary`, ["section", "metric", "value"], rows);
+}
+
+export async function exportInvoice(user: AuthUser, query: any) {
+  const data: any = await invoiceExport(user, { ...query, format: "json" });
+  const headers = ["client", "projectCode", "sowId", "date", "person", "designation", "workItem", "description", "hours", "rate", "amount", "currency"];
+  const rows = data.rows.map((r: any) => headers.map((h) => r[h]));
+  await auditExport(user, "invoice", rows.length, query.format);
+  return buildExport(query.format, `Invoice hours · ${data.client}`, headers, rows);
 }
 
 export async function search(user: AuthUser, q: string) {
@@ -397,6 +548,7 @@ export async function search(user: AuthUser, q: string) {
     const files = await Attachment.find({
       projectId: project._id,
       deletedAt: null,
+      isLatest: { $ne: false },
       fileName: pattern,
       $or: [...(projectFiles ? [{ workItemId: null }] : []), { workItemId: { $in: visibleItemIds } }],
       ...(user.isExternal ? { visibility: "shared" } : {}),
@@ -410,3 +562,49 @@ export async function search(user: AuthUser, q: string) {
   return results;
 }
 
+
+const clip = (value: any) => (typeof value === "string" && value.length > 200 ? `${value.slice(0, 200)}…` : value);
+
+export async function projectActivity(user: AuthUser, projectId: string, query: any) {
+  const project = await loadVisibleProject(user, projectId);
+  await authorize(user, "project.view", { project });
+  const access = await workItemFilter(user, project);
+  if (access === null) throw new HttpError(404, "Project not found");
+  const ids = await WorkItem.find({ projectId: project._id, ...access }).distinct("_id");
+  const canInternal = await can(user, "comment.internal.view", { project });
+  const take = query.page * query.limit;
+  const historyFilter = { projectId: project._id, workItemId: { $in: ids } };
+  const commentFilter: Record<string, any> = { projectId: project._id, workItemId: { $in: ids }, deletedAt: null, ...(canInternal ? {} : { visibility: "shared" }) };
+  const auditFilter = user.isExternal || Object.keys(access).length ? null : { orgId: user.orgId, projectId: project._id, action: { $nin: ["file.downloaded", "data.exported"] } };
+
+  const [history, comments, events, counts] = await Promise.all([
+    user.isExternal ? [] : WorkItemHistory.find(historyFilter).sort({ createdAt: -1 }).limit(take).populate("actorId", "name").lean(),
+    Comment.find(commentFilter).sort({ createdAt: -1 }).limit(take).populate("authorId", "name").lean(),
+    auditFilter ? AuditEvent.find(auditFilter).sort({ timestamp: -1 }).limit(take).populate("actorId", "name").lean() : [],
+    Promise.all([user.isExternal ? 0 : WorkItemHistory.countDocuments(historyFilter), Comment.countDocuments(commentFilter), auditFilter ? AuditEvent.countDocuments(auditFilter) : 0]),
+  ]);
+
+  const merged = [
+    ...history.map((h: any) => ({ _id: h._id, kind: "change", at: h.createdAt, actor: h.actorId, workItemId: h.workItemId, action: h.action, changes: h.changes.map((c: any) => ({ field: c.field, oldValue: clip(c.oldValue), newValue: clip(c.newValue) })) })),
+    ...comments.map((c: any) => ({ _id: c._id, kind: "comment", at: c.createdAt, actor: c.authorId, workItemId: c.workItemId, content: clip(c.content), visibility: c.visibility })),
+    ...events.map((e: any) => ({ _id: e._id, kind: "event", at: e.timestamp, actor: e.actorId, action: e.action, entityType: e.entityType, entityId: e.entityId })),
+  ]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice((query.page - 1) * query.limit, take);
+
+  const items = new Map((await WorkItem.find({ _id: { $in: merged.map((m: any) => m.workItemId).filter(Boolean) } }).select("key title").lean()).map((i) => [i._id.toString(), i]));
+  return {
+    items: merged.map((m: any) => (m.workItemId ? { ...m, workItem: items.get(m.workItemId.toString()) } : m)),
+    total: counts.reduce((s, c) => s + c, 0),
+    page: query.page,
+    limit: query.limit,
+  };
+}
+
+export async function branding(user: AuthUser) {
+  const [org, client] = await Promise.all([
+    Organization.findById(user.orgId).select("name logoUrl").lean(),
+    user.isExternal && user.clientId ? Client.findOne({ _id: user.clientId, orgId: user.orgId }).select("name").lean() : null,
+  ]);
+  return { organization: org ? { name: org.name, logoUrl: org.logoUrl } : null, client: client ? { name: client.name } : null };
+}

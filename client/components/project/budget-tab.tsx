@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, errorMessage, money } from "@/lib/api";
 import type { Project } from "@/lib/types";
-import { Card, Empty, ErrorText, Spinner, Stat, cn, formatDate, formatMoney, labelize } from "@/components/ui";
+import { useAction, useApi } from "@/lib/use-api";
+import { Button, Card, Empty, ErrorText, Field, Input, Modal, Spinner, Stat, cn, formatDate, formatMoney, labelize } from "@/components/ui";
 
 type ProductBudget = { type: "product"; effort: { totalPoints: number; donePoints: number; estimatedHours: number; approvedHours: number } };
 
@@ -51,10 +52,13 @@ export function BudgetTab({ project }: { project: Project }) {
   const [data, setData] = useState<Budget | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "forbidden" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const permissions = useApi<string[]>(project.type === "service" ? "/admin/my-permissions" : null, { scopeType: "project", scopeId: project._id });
+  const canEdit = !!permissions.data?.includes("budget.manage");
 
   useEffect(() => {
     let active = true;
-    setState("loading");
     api<Budget>(`/projects/${project._id}/budget`)
       .then((result) => {
         if (!active) return;
@@ -72,7 +76,7 @@ export function BudgetTab({ project }: { project: Project }) {
     return () => {
       active = false;
     };
-  }, [project._id]);
+  }, [project._id, version]);
 
   if (state === "loading") return <Spinner />;
   if (state === "forbidden")
@@ -100,7 +104,7 @@ export function BudgetTab({ project }: { project: Project }) {
             <span>{pointsPercent}%</span>
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${pointsPercent}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: `${pointsPercent}%` }} />
           </div>
         </Card>
       </div>
@@ -113,6 +117,14 @@ export function BudgetTab({ project }: { project: Project }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={() => setEditing(true)}>
+            Edit budget
+          </Button>
+        </div>
+      )}
+      {editing && <BudgetModal project={project} hours={data.hours.budget} amount={data.money?.budgetAmount} currency={currency} onClose={() => setEditing(false)} onSaved={() => setVersion(version + 1)} />}
       {!!data.missingRates && (
         <div className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-warning">
           {data.missingRates} time log{data.missingRates === 1 ? " has" : "s have"} no matching rate card entry, so money figures may be understated.
@@ -123,12 +135,12 @@ export function BudgetTab({ project }: { project: Project }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Budget" value={h(data.hours.budget)} />
           <Stat label="Approved" value={h(data.hours.approved)} sub={`${h(data.hours.billableApproved)} billable`} />
-          <Stat label="Pending approval" value={h(data.hours.pending)} />
+          <Stat label="Pending approval" value={h(data.hours.pending)} sub="submitted, not in actuals" />
           <Stat label="Remaining" value={<span className={cn(data.hours.remaining < 0 && "text-danger")}>{h(data.hours.remaining)}</span>} />
         </div>
         <Card className="mt-3 p-4">
           <div className="mb-2 flex justify-between text-xs text-muted">
-            <span>Hours burn (approved + pending)</span>
+            <span>Hours burn (approved time)</span>
             <span className="font-medium text-foreground">{pct(data.hours.burnPercent)}</span>
           </div>
           <Bar percent={burn} />
@@ -172,5 +184,45 @@ export function BudgetTab({ project }: { project: Project }) {
         </Section>
       )}
     </div>
+  );
+}
+
+function BudgetModal({ project, hours, amount, currency, onClose, onSaved }: { project: Project; hours: number; amount: unknown; currency: string; onClose: () => void; onSaved: () => void }) {
+  const { busy, error, run } = useAction();
+  const initialAmount = money(amount);
+  const [budgetHours, setBudgetHours] = useState(String(hours ?? ""));
+  const [budgetAmount, setBudgetAmount] = useState(initialAmount === null ? "" : String(initialAmount));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const serviceDetails: Record<string, unknown> = {};
+      if (budgetHours !== "" && Number(budgetHours) !== hours) serviceDetails.budgetHours = Number(budgetHours);
+      if (budgetAmount !== "" && Number(budgetAmount) !== initialAmount) serviceDetails.budgetAmount = budgetAmount;
+      if (Object.keys(serviceDetails).length) await api(`/projects/${project._id}`, { method: "PATCH", body: { serviceDetails } });
+      onSaved();
+      onClose();
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Edit budget">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Budget hours">
+          <Input type="number" min="0" step="0.5" value={budgetHours} onChange={(e) => setBudgetHours(e.target.value)} />
+        </Field>
+        <Field label={`Budget amount (${currency})`}>
+          <Input type="number" min="0" step="0.01" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} />
+        </Field>
+        <p className="text-xs text-muted">Changing the budget resets threshold alerts and is recorded in the audit log.</p>
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
+import mongoose from "mongoose";
 import multer from "multer";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
@@ -51,32 +52,42 @@ export async function uploadAttachment(user: AuthUser, file: Express.Multer.File
     if (user.isExternal) visibility = "shared";
     else if (visibility === "shared") await authorize(user, "task.share", { project });
 
-    let version = 1;
-    if (data.previousVersionId) {
-      const previous = await Attachment.findOne({ _id: data.previousVersionId, projectId: project._id, deletedAt: null }).lean();
-      if (!previous) throw new HttpError(400, "Previous version not found");
-      version = previous.version + 1;
-    }
-
-    const attachment = await Attachment.create({
-      fileName: path.basename(file.originalname).replace(/[^\w.\- ]/g, "_"),
-      storageKey: file.filename,
-      fileType: file.mimetype,
-      size: file.size,
-      version,
-      previousVersionId: data.previousVersionId,
-      visibility,
-      uploadedBy: user.id,
-      orgId: user.orgId,
-      projectId: project._id,
-      workItemId: workItem?._id,
-    });
-    const { storageKey, ...safe } = attachment.toObject();
-    return safe;
+    const fileName = path.basename(file.originalname).replace(/[^\w.\- ]/g, "_");
+    const previous = data.previousVersionId
+      ? await Attachment.findOne({ _id: data.previousVersionId, projectId: project._id, deletedAt: null }).lean()
+      : await Attachment.findOne({ projectId: project._id, workItemId: workItem?._id ?? null, fileName, deletedAt: null, isLatest: { $ne: false }, ...(user.isExternal ? { visibility: "shared" } : {}) }).lean();
+    if (data.previousVersionId && !previous) throw new HttpError(400, "Previous version not found");
+    if (previous && (previous.workItemId?.toString() ?? null) !== (workItem?._id.toString() ?? null)) throw new HttpError(400, "Previous version belongs to a different item");
+    return await createVersion(user, file, { fileName, visibility: previous?.visibility ?? visibility, projectId: project._id, workItemId: workItem?._id }, previous);
   } catch (err) {
     await unlink(file.path).catch(() => undefined);
     throw err;
   }
+}
+
+async function createVersion(user: AuthUser, file: Express.Multer.File, base: Record<string, any>, previous: any) {
+  const groupId = previous ? (previous.versionGroupId ?? previous._id) : new mongoose.Types.ObjectId();
+  let version = 1;
+  if (previous) {
+    const latest = await Attachment.findOne({ $or: [{ versionGroupId: groupId }, { _id: groupId }] }).sort({ version: -1 }).lean();
+    version = Math.max(previous.version, latest?.version ?? 0) + 1;
+    await Attachment.updateMany({ $or: [{ versionGroupId: groupId }, { _id: groupId }, { _id: previous._id }] }, { isLatest: false, versionGroupId: groupId });
+  }
+  const attachment = await Attachment.create({
+    ...base,
+    storageKey: file.filename,
+    fileType: file.mimetype,
+    size: file.size,
+    version,
+    previousVersionId: previous?._id,
+    versionGroupId: groupId,
+    isLatest: true,
+    uploadedBy: user.id,
+    orgId: user.orgId,
+  });
+  if (previous) await recordAudit({ user, action: "file.version_uploaded", entityType: "Attachment", entityId: attachment._id, projectId: base.projectId, metadata: { version, previousVersionId: previous._id } });
+  const { storageKey, ...safe } = attachment.toObject();
+  return safe;
 }
 
 async function loadAttachment(user: AuthUser, attachmentId: string) {
@@ -96,7 +107,25 @@ export async function listAttachments(user: AuthUser, projectId: string, workIte
   const filter: Record<string, any> = { projectId: project._id, deletedAt: null };
   filter.workItemId = workItem ? workItem._id : null;
   if (user.isExternal) filter.visibility = "shared";
-  return Attachment.find(filter).populate("uploadedBy", "name").sort({ createdAt: -1 }).lean();
+  const files = await Attachment.find({ ...filter, isLatest: { $ne: false } }).populate("uploadedBy", "name").sort({ createdAt: -1 }).lean();
+  const groups = files.map((f) => f.versionGroupId).filter(Boolean);
+  const counts = new Map(
+    (await Attachment.aggregate([{ $match: { ...filter, versionGroupId: { $in: groups } } }, { $group: { _id: "$versionGroupId", count: { $sum: 1 } } }])).map((c) => [c._id.toString(), c.count])
+  );
+  return files.map((f) => ({ ...f, versionCount: counts.get(f.versionGroupId?.toString() ?? "") ?? 1 }));
+}
+
+export async function uploadVersion(user: AuthUser, file: Express.Multer.File | undefined, attachmentId: string) {
+  if (!file) throw new HttpError(400, "File is required");
+  try {
+    const { attachment, project, workItem } = await loadAttachment(user, attachmentId);
+    await authorize(user, "file.upload", workItem ? { project, workItem } : { project });
+    const fileName = path.basename(file.originalname).replace(/[^\w.\- ]/g, "_");
+    return await createVersion(user, file, { fileName, visibility: attachment.visibility, projectId: project._id, workItemId: workItem?._id }, attachment);
+  } catch (err) {
+    await unlink(file.path).catch(() => undefined);
+    throw err;
+  }
 }
 
 export async function getDownload(user: AuthUser, attachmentId: string) {
@@ -107,19 +136,20 @@ export async function getDownload(user: AuthUser, attachmentId: string) {
 
 export async function getVersions(user: AuthUser, attachmentId: string) {
   const { attachment } = await loadAttachment(user, attachmentId);
-  const versions = [];
-  let current: any = attachment;
-  while (current) {
-    const { storageKey, ...safe } = current;
-    versions.push(safe);
-    current = current.previousVersionId ? await Attachment.findById(current.previousVersionId).lean() : null;
-  }
-  return versions;
+  const groupId = attachment.versionGroupId ?? attachment._id;
+  return Attachment.find({ $or: [{ versionGroupId: groupId }, { _id: groupId }], deletedAt: null, ...(user.isExternal ? { visibility: "shared" } : {}) })
+    .populate("uploadedBy", "name")
+    .sort({ version: -1 })
+    .lean();
 }
 
 export async function deleteAttachment(user: AuthUser, attachmentId: string) {
   const { attachment, project } = await loadAttachment(user, attachmentId);
   if (attachment.uploadedBy.toString() !== user.id) await authorize(user, "file.delete.any", { project });
-  await Attachment.updateOne({ _id: attachment._id }, { deletedAt: new Date() });
+  await Attachment.updateOne({ _id: attachment._id }, { deletedAt: new Date(), isLatest: false });
+  if (attachment.isLatest !== false && attachment.versionGroupId) {
+    const next = await Attachment.findOne({ versionGroupId: attachment.versionGroupId, deletedAt: null }).sort({ version: -1 }).lean();
+    if (next) await Attachment.updateOne({ _id: next._id }, { isLatest: true });
+  }
   await recordAudit({ user, action: "file.deleted", entityType: "Attachment", entityId: attachment._id, projectId: project._id });
 }

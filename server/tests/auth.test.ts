@@ -157,6 +157,6 @@ describe("authentication", () => {
 
   it("reports SSO as not configured without credentials", async () => {
     const res = await api().get("/api/v1/auth/sso/google");
-    expect(res.status).toBe(501);
+    expect(res.status).toBe(404);
   });
 });

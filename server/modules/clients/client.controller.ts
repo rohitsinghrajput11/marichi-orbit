@@ -20,3 +20,15 @@ export async function updateClient(req: Request, res: Response) {
 export async function deactivateClient(req: Request, res: Response) {
   res.json(await clientService.deactivateClient(req.user!, String(req.params.clientId)));
 }
+
+export async function addContract(req: Request, res: Response) {
+  res.status(201).json(await clientService.addContract(req.user!, String(req.params.clientId), req.body));
+}
+
+export async function updateContract(req: Request, res: Response) {
+  res.json(await clientService.updateContract(req.user!, String(req.params.clientId), String(req.params.contractId), req.body));
+}
+
+export async function removeContract(req: Request, res: Response) {
+  res.json(await clientService.removeContract(req.user!, String(req.params.clientId), String(req.params.contractId)));
+}

@@ -44,7 +44,7 @@ if (adminEmail && orgName) {
       });
       await createDefaultTemplates(org._id, admin._id);
       const token = await createUserToken(admin._id, "invitation", 72 * 60);
-      const appUrl = process.env.APP_BASE_URL ?? "http://localhost:5173";
+      const appUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
       console.log(`Created organization "${orgName}" and Super Admin ${adminEmail}.`);
       console.log(`Set the password within 72 hours: POST /api/v1/auth/accept-invitation with token below`);
       console.log(`${appUrl}/accept-invitation?token=${token}`);

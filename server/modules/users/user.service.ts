@@ -12,7 +12,7 @@ import { grantBinding, resolveScope } from "../roles/roles.service.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { User } from "./user.model.js";
 
-const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:5173";
+const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
 
 export async function listUsers(user: AuthUser, query: any) {
   await authorize(user, "user.view");
@@ -139,8 +139,8 @@ export async function updateUser(user: AuthUser, userId: string, data: any) {
 
   const before = target.toObject();
   const fields = userId === user.id && !(await can(user, "user.update"))
-    ? ["name", "phone", "avatar"]
-    : ["name", "phone", "avatar", "designation", "department", "capacityHoursPerWeek", "isClientAdmin"];
+    ? ["name", "phone", "avatar", "emailNotifications"]
+    : ["name", "phone", "avatar", "designation", "department", "capacityHoursPerWeek", "isClientAdmin", ...(userId === user.id ? ["emailNotifications"] : [])];
   for (const field of fields) {
     if (data[field] !== undefined) target.set(field, data[field]);
   }

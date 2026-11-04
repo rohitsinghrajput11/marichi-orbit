@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDateTime } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
@@ -358,7 +359,7 @@ export default function PeoplePage() {
           <div className="flex items-center justify-between rounded-md border border-success/30 bg-success/10 px-3 py-2 text-success">
             {notice}
             <button className="cursor-pointer" onClick={() => setNotice(null)}>
-              ×
+              <X className="size-4" />
             </button>
           </div>
         )}
@@ -371,7 +372,7 @@ export default function PeoplePage() {
             <tr key={u._id}>
               <Td>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-medium text-primary">{u.name.slice(0, 1).toUpperCase()}</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-medium text-accent">{u.name.slice(0, 1).toUpperCase()}</span>
                   <span className="font-medium">{u.name}</span>
                 </div>
               </Td>

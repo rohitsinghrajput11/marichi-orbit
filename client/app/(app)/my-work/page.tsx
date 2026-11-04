@@ -1,5 +1,6 @@
 "use client";
 
+import { Square } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BlockedModal } from "../work-items/[id]/work-item-view";
@@ -10,7 +11,7 @@ import { WORK_ITEM_STATUSES, type WorkItem } from "@/lib/types";
 
 type Timer = { _id: string; startedAt: string; workItemId: { _id: string; key: string; title: string } | null };
 
-const ORDER = ["in_progress", "in_review", "blocked", "todo", "backlog", "submitted_to_client", "done", "accepted"];
+const ORDER = ["in_progress", "in_review", "blocked", "rejected", "todo", "backlog", "submitted_to_client", "done", "accepted"];
 
 function elapsed(from: string, now: number) {
   const total = Math.max(0, Math.floor((now - new Date(from).getTime()) / 1000));
@@ -47,13 +48,13 @@ function TimerBanner({ onStopped }: { onStopped: () => void }) {
   };
 
   return (
-    <Card className="mb-5 flex flex-wrap items-center gap-4 border-primary/40 bg-primary/5 px-4 py-3">
+    <Card className="mb-5 flex flex-wrap items-center gap-4 border-accent/40 bg-accent/5 px-4 py-3">
       <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" />
       <div className="min-w-0 flex-1">
         <div className="text-xs text-muted">Timer running</div>
         {timer.workItemId ? (
           <Link href={`/work-items/${timer.workItemId._id}`} className="font-medium hover:underline">
-            <span className="font-mono text-primary">{timer.workItemId.key}</span> {timer.workItemId.title}
+            <span className="font-mono text-accent">{timer.workItemId.key}</span> {timer.workItemId.title}
           </Link>
         ) : (
           <span className="font-medium">Work item</span>
@@ -61,7 +62,7 @@ function TimerBanner({ onStopped }: { onStopped: () => void }) {
       </div>
       <div className="font-mono text-2xl font-semibold tabular-nums">{elapsed(timer.startedAt, now)}</div>
       <Button variant="danger" onClick={() => setOpen(true)}>
-        ■ Stop
+        <Square className="fill-current" /> Stop
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Stop timer">
         <form onSubmit={stop} className="space-y-4">
@@ -144,7 +145,7 @@ export default function MyWorkPage() {
                   return (
                     <tr key={i._id} className={cn(i.overdue && "bg-danger/5")}>
                       <Td className="font-mono text-xs whitespace-nowrap">
-                        <Link href={`/work-items/${i._id}`} className="text-primary hover:underline">
+                        <Link href={`/work-items/${i._id}`} className="text-accent hover:underline">
                           {i.key}
                         </Link>
                       </Td>

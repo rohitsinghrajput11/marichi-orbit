@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate, formatMoney, labelize, toDateInput } from "@/components/ui";
+import { api, money } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
-import type { Client, Contact } from "@/lib/types";
+import { BILLING_MODELS, type Client, type Contact, type Contract } from "@/lib/types";
 
 function blankToUndefined<T extends Record<string, unknown>>(obj: T) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === "string" && v.trim() === "" ? undefined : v]));
@@ -96,9 +96,153 @@ function ClientForm({ client, onDone }: { client?: Client; onDone: () => void })
   );
 }
 
+const CONTRACT_STATUSES = ["draft", "active", "expired", "terminated"];
+
+function ContractForm({ clientId, contract, onDone, onCancel }: { clientId: string; contract?: Contract; onDone: (c: Client) => void; onCancel: () => void }) {
+  const [form, setForm] = useState({
+    contractId: contract?.contractId ?? "",
+    title: contract?.title ?? "",
+    value: contract?.value ?? "",
+    currency: contract?.currency ?? "INR",
+    billingModel: contract?.billingModel ?? "",
+    startDate: toDateInput(contract?.startDate),
+    endDate: toDateInput(contract?.endDate),
+    status: contract?.status ?? "draft",
+    fileUrl: contract?.fileUrl ?? "",
+  });
+  const { busy, error, run } = useAction();
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const body = blankToUndefined(form);
+      const path = contract ? `/clients/${clientId}/contracts/${contract._id}` : `/clients/${clientId}/contracts`;
+      onDone(await api<Client>(path, { method: contract ? "PATCH" : "POST", body }));
+    });
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-md border p-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Contract / SOW number">
+          <Input value={form.contractId} onChange={set("contractId")} required autoFocus />
+        </Field>
+        <Field label="Title">
+          <Input value={form.title} onChange={set("title")} required />
+        </Field>
+        <Field label="Value">
+          <Input type="number" min="0" step="0.01" value={form.value} onChange={set("value")} />
+        </Field>
+        <Field label="Currency">
+          <Input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} maxLength={3} pattern="[A-Z]{3}" />
+        </Field>
+        <Field label="Billing model">
+          <Select value={form.billingModel} onChange={set("billingModel")} options={BILLING_MODELS} placeholder="—" />
+        </Field>
+        <Field label="Status">
+          <Select value={form.status} onChange={set("status")} options={CONTRACT_STATUSES} />
+        </Field>
+        <Field label="Start date">
+          <Input type="date" value={form.startDate} onChange={set("startDate")} />
+        </Field>
+        <Field label="End date">
+          <Input type="date" value={form.endDate} onChange={set("endDate")} />
+        </Field>
+      </div>
+      <Field label="Document link (optional)">
+        <Input type="url" value={form.fileUrl} onChange={set("fileUrl")} placeholder="https://" />
+      </Field>
+      <ErrorText error={error} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" disabled={busy}>
+          {busy ? "Saving…" : contract ? "Save contract" : "Add contract"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Contracts({ client, onChange }: { client: Client; onChange: (c: Client) => void }) {
+  const permissions = useApi<string[]>("/admin/my-permissions", { scopeType: "client", scopeId: client._id });
+  const canManage = !!permissions.data?.includes("contract.manage");
+  const [editing, setEditing] = useState<Contract | "new" | null>(null);
+  const action = useAction();
+  const contracts = client.contracts ?? [];
+
+  const remove = (c: Contract) => {
+    if (!confirm(`Remove contract ${c.contractId}?`)) return;
+    action.run(async () => onChange(await api<Client>(`/clients/${client._id}/contracts/${c._id}`, { method: "DELETE" })));
+  };
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-xs font-medium text-muted">Contracts</span>
+        {canManage && !editing && (
+          <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+            Add contract
+          </Button>
+        )}
+      </div>
+      {editing && (
+        <div className="mb-2">
+          <ContractForm
+            clientId={client._id}
+            contract={editing === "new" ? undefined : editing}
+            onCancel={() => setEditing(null)}
+            onDone={(c) => {
+              setEditing(null);
+              onChange(c);
+            }}
+          />
+        </div>
+      )}
+      {contracts.length === 0 ? (
+        <div className="text-muted">No contracts</div>
+      ) : (
+        <div className="divide-y rounded-md border">
+          {contracts.map((c) => (
+            <div key={c._id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <span className="font-mono text-xs text-muted">{c.contractId}</span>
+              <span className="font-medium">
+                {c.fileUrl ? (
+                  <a href={c.fileUrl} target="_blank" rel="noreferrer" className="hover:text-accent">
+                    {c.title}
+                  </a>
+                ) : (
+                  c.title
+                )}
+              </span>
+              <Badge>{c.status}</Badge>
+              <span className="ml-auto text-xs text-muted">
+                {[c.value ? formatMoney(money(c.value), c.currency ?? "INR") : null, c.billingModel ? labelize(c.billingModel) : null, c.startDate || c.endDate ? `${formatDate(c.startDate)} – ${formatDate(c.endDate)}` : null].filter(Boolean).join(" · ")}
+              </span>
+              {canManage && (
+                <span className="flex gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>
+                    Edit
+                  </Button>
+                  <Button size="sm" variant="ghost" className="text-danger" disabled={action.busy} onClick={() => remove(c)}>
+                    Remove
+                  </Button>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <ErrorText error={action.error} />
+    </div>
+  );
+}
+
 function ClientDetail({ id, onEdit, onChanged }: { id: string; onEdit: (c: Client) => void; onChanged: () => void }) {
   const { can } = useAuth();
-  const { data, error, loading, reload } = useApi<Client>(`/clients/${id}`);
+  const { data, error, loading, reload, setData } = useApi<Client>(`/clients/${id}`);
   const action = useAction();
 
   if (loading) return <Spinner />;
@@ -154,6 +298,7 @@ function ClientDetail({ id, onEdit, onChanged }: { id: string; onEdit: (c: Clien
           </div>
         )}
       </div>
+      {data.contracts !== undefined && <Contracts client={data} onChange={(c) => setData({ ...data, contracts: c.contracts })} />}
       <div>
         <div className="mb-2 text-xs font-medium text-muted">Projects</div>
         {!data.projects?.length ? (

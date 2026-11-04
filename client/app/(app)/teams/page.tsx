@@ -116,7 +116,7 @@ export default function TeamsPage() {
               <div>{t.leadId?.name ?? "—"}</div>
               <div className="mt-3 flex flex-wrap gap-1">
                 {(t.memberIds ?? []).slice(0, 8).map((m) => (
-                  <span key={m._id} title={m.email} className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-medium text-primary">
+                  <span key={m._id} title={m.email} className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/15 text-xs font-medium text-accent">
                     {(m.name ?? "?").slice(0, 1).toUpperCase()}
                   </span>
                 ))}

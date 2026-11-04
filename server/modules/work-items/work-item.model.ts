@@ -12,6 +12,7 @@ export const WORK_ITEM_STATUSES = [
   "cancelled",
   "submitted_to_client",
   "accepted",
+  "rejected",
 ];
 
 const checklistItemSchema = new mongoose.Schema({ text: { type: String, required: true }, done: { type: Boolean, default: false } });

@@ -16,7 +16,7 @@ const ACCESS_TOKEN_TTL = "15m";
 const SESSION_HOURS = 12;
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
-const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:5173";
+const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const ENCRYPTION_KEY = createHash("sha256").update(process.env.MFA_ENCRYPTION_KEY ?? JWT_SECRET).digest();
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -98,7 +98,10 @@ export async function login(email: string, password: string, ip?: string, userAg
   }
 
   if (user.status !== "active") throw new HttpError(403, "Account is not active");
+  return completeLogin(user, ip, userAgent);
+}
 
+export async function completeLogin(user: any, ip?: string, userAgent?: string, metadata?: Record<string, unknown>) {
   if (user.mfaEnabled) {
     return { mfaRequired: true, mfaToken: await createMfaToken(user._id) };
   }
@@ -106,7 +109,7 @@ export async function login(email: string, password: string, ip?: string, userAg
     return { mfaSetupRequired: true, mfaToken: await createMfaToken(user._id) };
   }
 
-  await recordAudit({ orgId: user.orgId, action: "auth.login", entityType: "User", entityId: user._id, ...(ip ? { ip } : {}) });
+  await recordAudit({ orgId: user.orgId, action: "auth.login", entityType: "User", entityId: user._id, ...(metadata ? { metadata } : {}), ...(ip ? { ip } : {}) });
   return createSession(user, ip, userAgent);
 }
 
@@ -277,15 +280,4 @@ export async function acceptInvitation(token: string, password: string, name?: s
   await user.save();
   await recordAudit({ orgId: user.orgId, action: "user.invitation_accepted", entityType: "User", entityId: user._id });
   return { email: user.email, mfaSetupRequired: await requiresMfa(user) };
-}
-
-export function ssoStart(provider: string) {
-  const configured =
-    provider === "google"
-      ? process.env.SSO_GOOGLE_CLIENT_ID && process.env.SSO_GOOGLE_CLIENT_SECRET
-      : process.env.SSO_MICROSOFT_CLIENT_ID && process.env.SSO_MICROSOFT_CLIENT_SECRET && process.env.SSO_MICROSOFT_TENANT_ID;
-  if (!configured) {
-    throw new HttpError(501, `SSO provider '${provider}' is not configured. See README for the required environment variables.`);
-  }
-  throw new HttpError(501, `SSO provider '${provider}' credentials are set but the OIDC callback is not implemented yet.`);
 }

@@ -71,6 +71,28 @@ export type Client = {
   status: "active" | "inactive";
   contacts?: Contact[];
   projects?: { _id: string; code: string; name: string; status: string }[];
+  contracts?: Contract[];
+};
+
+export type Contract = {
+  _id: string;
+  contractId: string;
+  title: string;
+  value?: string;
+  currency?: string;
+  billingModel?: string;
+  startDate?: string;
+  endDate?: string;
+  status: "draft" | "active" | "expired" | "terminated";
+  fileUrl?: string;
+};
+
+export type CustomFieldDef = {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "dropdown" | "user" | "checkbox";
+  options?: string[];
+  required?: boolean;
 };
 
 export type Team = { _id: string; name: string; department?: string; leadId?: Ref; memberIds?: Ref[] };
@@ -94,10 +116,13 @@ export type Project = {
   startDate?: string;
   dueDate?: string;
   restricted?: boolean;
+  wipLimits?: Record<string, number>;
   health?: { status: string; reason?: string; updatedAt?: string };
   productDetails?: { productLine?: string; releaseVersion?: string; targetQuarter?: string; releaseCadence?: string; roadmap?: { title: string; description?: string; quarter?: string; status?: string }[] };
   serviceDetails?: { sowId?: string; contractValue?: unknown; currency?: string; billingModel?: string; budgetHours?: number; budgetAmount?: unknown; rateCardId?: string };
   summary?: { milestones: number; openItems: number; overdueItems: number };
+  customFields?: Record<string, unknown>;
+  customFieldDefs?: CustomFieldDef[];
   createdAt?: string;
 };
 
@@ -127,6 +152,7 @@ export type WorkItem = {
   visibility?: "internal" | "shared";
   severity?: string;
   blockedReason?: string;
+  needsReassignment?: boolean;
   project?: string;
   projectCode?: string;
   overdue?: boolean;
@@ -155,6 +181,8 @@ export type Milestone = {
   description?: string;
   kind: "phase" | "milestone";
   status: string;
+  phaseId?: string;
+  ownerId?: string;
   dueDate?: string;
   startDate?: string;
   isBillingMilestone?: boolean;
@@ -264,6 +292,9 @@ export type Attachment = {
   fileType?: string;
   size: number;
   version: number;
+  versionGroupId?: string;
+  versionCount?: number;
+  isLatest?: boolean;
   visibility: string;
   uploadedBy?: Ref;
   createdAt: string;

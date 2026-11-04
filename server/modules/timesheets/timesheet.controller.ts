@@ -15,6 +15,10 @@ export async function approvalQueue(req: Request, res: Response) {
   res.json(await timesheetService.approvalQueue(req.user!));
 }
 
+export async function unlockable(req: Request, res: Response) {
+  res.json(await timesheetService.unlockableTimesheets(req.user!));
+}
+
 export async function getTimesheet(req: Request, res: Response) {
   res.json(await timesheetService.getTimesheet(req.user!, timesheetId(req)));
 }

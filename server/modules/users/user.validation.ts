@@ -34,6 +34,7 @@ export const updateUserSchema = z.object({
   department: z.string().max(100).optional(),
   capacityHoursPerWeek: z.number().min(0).max(80).optional(),
   isClientAdmin: z.boolean().optional(),
+  emailNotifications: z.boolean().optional(),
 });
 
 export const statusSchema = z.object({

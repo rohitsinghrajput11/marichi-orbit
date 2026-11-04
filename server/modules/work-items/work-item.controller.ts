@@ -21,7 +21,7 @@ export async function bulkUpdate(req: Request, res: Response) {
 }
 
 export async function importCsv(req: Request, res: Response) {
-  res.json(await workItemService.importCsv(req.user!, projectId(req), req.body.csv, req.body.dryRun));
+  res.json(await workItemService.importCsv(req.user!, projectId(req), req.body.csv, req.body.dryRun, req.body.xlsx));
 }
 
 export async function projectOverdue(req: Request, res: Response) {

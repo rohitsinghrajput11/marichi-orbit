@@ -16,6 +16,10 @@ export async function downloadAttachment(req: Request, res: Response) {
   res.download(file.filePath, file.fileName);
 }
 
+export async function uploadVersion(req: Request, res: Response) {
+  res.status(201).json(await attachmentService.uploadVersion(req.user!, req.file, String(req.params.attachmentId)));
+}
+
 export async function getVersions(req: Request, res: Response) {
   res.json(await attachmentService.getVersions(req.user!, String(req.params.attachmentId)));
 }

@@ -1,13 +1,8 @@
 import type { Request, Response } from "express";
+import { sendExport } from "./export.js";
 import * as reportService from "./report.service.js";
 
 const projectId = (req: Request) => String(req.params.projectId);
-
-function sendCsv(res: Response, name: string, csv: string) {
-  res.setHeader("Content-Type", "text/csv");
-  res.setHeader("Content-Disposition", `attachment; filename="${name}.csv"`);
-  res.send(csv);
-}
 
 export async function dashboard(req: Request, res: Response) {
   res.json(await reportService.dashboard(req.user!));
@@ -54,15 +49,43 @@ export async function updateStatusReport(req: Request, res: Response) {
 }
 
 export async function exportWorkItems(req: Request, res: Response) {
-  sendCsv(res, "work-items", await reportService.exportWorkItems(req.user!, projectId(req)));
+  sendExport(res, "work-items", await reportService.exportWorkItems(req.user!, projectId(req), req.validatedQuery.format));
 }
 
 export async function exportTimeLogs(req: Request, res: Response) {
-  sendCsv(res, "time-logs", await reportService.exportTimeLogs(req.user!, projectId(req), req.validatedQuery));
+  sendExport(res, "time-logs", await reportService.exportTimeLogs(req.user!, projectId(req), req.validatedQuery));
 }
 
 export async function exportPortfolio(req: Request, res: Response) {
-  sendCsv(res, "portfolio", await reportService.exportPortfolio(req.user!, req.validatedQuery));
+  sendExport(res, "portfolio", await reportService.exportPortfolio(req.user!, req.validatedQuery));
+}
+
+export async function exportMyWork(req: Request, res: Response) {
+  sendExport(res, "my-work", await reportService.exportMyWork(req.user!, req.validatedQuery.format));
+}
+
+export async function exportUsers(req: Request, res: Response) {
+  sendExport(res, "users", await reportService.exportUsers(req.user!, req.validatedQuery));
+}
+
+export async function exportMilestones(req: Request, res: Response) {
+  sendExport(res, "milestones", await reportService.exportMilestones(req.user!, projectId(req), req.validatedQuery.format));
+}
+
+export async function exportFinancials(req: Request, res: Response) {
+  sendExport(res, "financial-summary", await reportService.exportFinancials(req.user!, projectId(req), req.validatedQuery.format));
+}
+
+export async function exportInvoice(req: Request, res: Response) {
+  sendExport(res, "invoice-hours", await reportService.exportInvoice(req.user!, req.validatedQuery));
+}
+
+export async function projectActivity(req: Request, res: Response) {
+  res.json(await reportService.projectActivity(req.user!, projectId(req), req.validatedQuery));
+}
+
+export async function branding(req: Request, res: Response) {
+  res.json(await reportService.branding(req.user!));
 }
 
 export async function search(req: Request, res: Response) {

@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Badge, Card, ErrorText, Spinner, Stat, formatDate, formatDateTime, formatMoney, labelize } from "@/components/ui";
+import { ActivityFeed } from "@/components/project/activity-feed";
+import { Badge, Card, ErrorText, Field, Input, Select, Spinner, Stat, formatDate, formatDateTime, formatMoney, labelize } from "@/components/ui";
 import { money } from "@/lib/api";
-import { WORK_ITEM_STATUSES, type Client, type Progress, type Project } from "@/lib/types";
+import { WORK_ITEM_STATUSES, type Client, type CustomFieldDef, type Progress, type Project, type User } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 type Summary = {
@@ -18,13 +19,60 @@ export function ProgressBar({ percent, className }: { percent: number; className
   const value = Math.max(0, Math.min(100, percent));
   return (
     <div className={`h-2 w-full overflow-hidden rounded-full bg-surface-2 ${className ?? ""}`}>
-      <div className={`h-full rounded-full ${value === 100 ? "bg-success" : "bg-primary"}`} style={{ width: `${value}%` }} />
+      <div className={`h-full rounded-full ${value === 100 ? "bg-success" : "bg-accent"}`} style={{ width: `${value}%` }} />
     </div>
   );
 }
 
 export function HealthBadge({ status }: { status: string }) {
   return <Badge tone={status === "on_track" ? "green" : status === "at_risk" ? "amber" : "red"}>{status}</Badge>;
+}
+
+export function CustomFieldInputs({ defs, values, onChange, users }: { defs: CustomFieldDef[]; values: Record<string, unknown>; onChange: (values: Record<string, unknown>) => void; users: User[] }) {
+  const set = (key: string, value: unknown) => {
+    const next = { ...values };
+    if (value === "" || value === undefined) delete next[key];
+    else next[key] = value;
+    onChange(next);
+  };
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {defs.map((def) => {
+        const value = values[def.key];
+        const label = `${def.label}${def.required ? "" : " (optional)"}`;
+        if (def.type === "checkbox") {
+          return (
+            <label key={def.key} className="flex items-center gap-2 self-end pb-2">
+              <input type="checkbox" checked={value === true} onChange={(e) => set(def.key, e.target.checked)} />
+              <span>{def.label}</span>
+            </label>
+          );
+        }
+        return (
+          <Field key={def.key} label={label}>
+            {def.type === "dropdown" ? (
+              <Select value={String(value ?? "")} onChange={(e) => set(def.key, e.target.value)} options={def.options ?? []} placeholder="—" required={def.required} />
+            ) : def.type === "user" ? (
+              <Select value={String(value ?? "")} onChange={(e) => set(def.key, e.target.value)} options={users.map((u) => ({ value: u._id, label: u.name }))} placeholder="—" required={def.required} />
+            ) : def.type === "number" ? (
+              <Input type="number" value={value === undefined ? "" : String(value)} onChange={(e) => set(def.key, e.target.value === "" ? undefined : Number(e.target.value))} required={def.required} />
+            ) : def.type === "date" ? (
+              <Input type="date" value={String(value ?? "").slice(0, 10)} onChange={(e) => set(def.key, e.target.value)} required={def.required} />
+            ) : (
+              <Input value={String(value ?? "")} onChange={(e) => set(def.key, e.target.value)} required={def.required} />
+            )}
+          </Field>
+        );
+      })}
+    </div>
+  );
+}
+
+function customFieldText(def: CustomFieldDef, value: unknown) {
+  if (value === undefined || value === null || value === "") return null;
+  if (def.type === "checkbox") return value ? "Yes" : "No";
+  if (def.type === "date") return formatDate(String(value));
+  return String(value);
 }
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -125,6 +173,7 @@ export function OverviewTab({ project }: { project: Project }) {
                   <Detail label="Billing model">{sd?.billingModel && labelize(sd.billingModel)}</Detail>
                   {sd?.contractValue !== undefined && <Detail label="Contract value">{formatMoney(money(sd.contractValue), sd.currency ?? "USD")}</Detail>}
                   {sd?.budgetHours !== undefined && <Detail label="Budget hours">{sd.budgetHours}</Detail>}
+                  {sd?.budgetAmount !== undefined && <Detail label="Budget amount">{formatMoney(money(sd.budgetAmount), sd.currency ?? "USD")}</Detail>}
                 </>
               ) : (
                 <>
@@ -134,6 +183,13 @@ export function OverviewTab({ project }: { project: Project }) {
                   <Detail label="Release cadence">{pd?.releaseCadence}</Detail>
                 </>
               )}
+              {project.restricted && <Detail label="Access">Restricted</Detail>}
+              {(project.customFieldDefs ?? []).map((def) => (
+                <Detail key={def.key} label={def.label}>
+                  {def.type !== "user" && customFieldText(def, project.customFields?.[def.key])}
+                  {def.type === "user" && project.customFields?.[def.key] ? "Assigned" : null}
+                </Detail>
+              ))}
             </div>
           </Card>
 
@@ -145,6 +201,8 @@ export function OverviewTab({ project }: { project: Project }) {
           )}
         </div>
       </div>
+
+      <ActivityFeed projectId={project._id} />
     </div>
   );
 }

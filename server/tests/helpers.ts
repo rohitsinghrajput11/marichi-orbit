@@ -82,7 +82,7 @@ export async function createProject(org: any, workspace: any, overrides: Record<
     orgId: org._id,
     workspaceId: workspace._id,
     name: `Project ${counter}`,
-    code: `${type === "product" ? "PRD" : "SVC"}-${String(counter).padStart(3, "0")}`,
+    code: `${type === "product" ? "PRD" : "SVC"}-${String(counter).padStart(5, "0")}`,
     type,
     status: "active",
     startDate: new Date(Date.now() - 30 * 24 * 3600 * 1000),

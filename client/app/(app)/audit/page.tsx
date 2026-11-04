@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { ExportMenu } from "@/components/export-menu";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, formatDateTime } from "@/components/ui";
-import { download, type Paged } from "@/lib/api";
+import type { Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useAction, useApi } from "@/lib/use-api";
+import { useApi } from "@/lib/use-api";
 import type { AuditEvent, Project, User } from "@/lib/types";
 
 type Event = AuditEvent & { before?: unknown; after?: unknown };
@@ -25,7 +26,6 @@ export default function AuditPage() {
   const { data, error, loading } = useApi<Paged<Event>>("/audit-events", { ...filters, page, limit: LIMIT });
   const users = useApi<Paged<User>>("/users", { limit: 100 });
   const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
-  const exporter = useAction();
 
   const actorName = (actor: Event["actorId"]) => {
     if (!actor) return "System";
@@ -52,9 +52,7 @@ export default function AuditPage() {
         description="Append-only record of security and data changes across the organization."
         actions={
           can("org.audit.export") && (
-            <Button variant="secondary" disabled={exporter.busy} onClick={() => exporter.run(() => download("/audit-events/export", "audit.csv", filters))}>
-              {exporter.busy ? "Exporting…" : "Export CSV"}
-            </Button>
+            <ExportMenu path="/audit-events/export" fileName="audit-events" query={filters} />
           )
         }
       />
@@ -81,7 +79,6 @@ export default function AuditPage() {
         </div>
       </Card>
       <div className="space-y-3">
-        <ErrorText error={exporter.error} />
         {denied ? (
           <Card>
             <Empty text="You don't have access to the audit log." />

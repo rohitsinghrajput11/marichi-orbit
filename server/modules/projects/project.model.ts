@@ -27,6 +27,7 @@ const projectSchema = new mongoose.Schema(
     dueDate: { type: Date },
     restricted: { type: Boolean, default: false },
     customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
+    wipLimits: { type: Map, of: Number, default: {} },
     templateId: { type: mongoose.Schema.Types.ObjectId, ref: "ProjectTemplate" },
     taskSequence: { type: Number, default: 0 },
     typeLockedAt: { type: Date },

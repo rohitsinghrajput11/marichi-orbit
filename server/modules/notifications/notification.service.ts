@@ -1,5 +1,14 @@
 import { Notification } from "./notification.model.js";
 import { User } from "../users/user.model.js";
+import { deliverEmail } from "./mailer.js";
+
+const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
+
+function linkFor(entityType?: string, entityId?: any, projectId?: any) {
+  if (entityType === "WorkItem" && entityId) return `${APP_URL}/work-items/${entityId}`;
+  if (projectId) return `${APP_URL}/projects/${projectId}`;
+  return `${APP_URL}/notifications`;
+}
 
 export async function notify(data: {
   userIds: any[];
@@ -15,8 +24,8 @@ export async function notify(data: {
   const ids = [...new Set(data.userIds.filter(Boolean).map((u) => u.toString()))].filter((u) => u !== data.skipUserId);
   if (ids.length === 0) return;
 
-  const users = await User.find({ _id: { $in: ids }, status: "active" }).select("email").lean();
-  await Notification.insertMany(
+  const users = await User.find({ _id: { $in: ids }, status: "active" }).select("email emailNotifications").lean();
+  const created = await Notification.insertMany(
     users.map((u) => ({
       userId: u._id,
       orgId: data.orgId,
@@ -26,17 +35,21 @@ export async function notify(data: {
       entityType: data.entityType,
       entityId: data.entityId,
       projectId: data.projectId,
-      emailStatus: "logged",
     }))
   );
 
-  for (const u of users) {
-    console.log(`[email:dev] to=${u.email} subject="${data.title}"`);
-  }
+  const body = [data.message, linkFor(data.entityType, data.entityId, data.projectId)].filter(Boolean).join("\n\n");
+  await Promise.all(
+    users.map(async (u, i) => {
+      if (u.emailNotifications === false) return;
+      const emailStatus = await deliverEmail(u.email, data.title, body);
+      await Notification.updateOne({ _id: created[i]!._id }, { emailStatus });
+    })
+  );
 }
 
 export async function sendEmail(to: string, subject: string, body: string) {
-  console.log(`[email:dev] to=${to} subject="${subject}"\n${body}`);
+  return deliverEmail(to, subject, body);
 }
 
 export async function listNotifications(userId: string, query: any) {

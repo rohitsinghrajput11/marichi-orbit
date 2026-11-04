@@ -51,7 +51,7 @@ function Bar({ percent, tone }: { percent: number; tone?: "success" | "primary" 
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-2">
-        <div className={cn("h-full rounded-full", percent > 100 ? "bg-danger" : tone === "success" ? "bg-success" : "bg-primary")} style={{ width: `${Math.min(100, percent)}%` }} />
+        <div className={cn("h-full rounded-full", percent > 100 ? "bg-danger" : tone === "success" ? "bg-success" : "bg-accent")} style={{ width: `${Math.min(100, percent)}%` }} />
       </div>
       <span className="w-10 text-xs tabular-nums text-muted">{percent}%</span>
     </div>
@@ -482,8 +482,8 @@ function InvoiceTab() {
     e.preventDefault();
     const query = { clientId, from, to, format };
     run(async () => {
-      if (format === "csv") {
-        await download("/finance/invoice-export", "invoice-hours.csv", query);
+      if (format !== "json") {
+        await download("/reports/invoice-export", `invoice-hours.${format}`, query);
         setResult(null);
       } else {
         setResult(await api<Invoice>("/finance/invoice-export", { query }));
@@ -514,10 +514,10 @@ function InvoiceTab() {
           </div>
           <div className="w-36">
             <Field label="Format">
-              <Select value={format} onChange={(e) => setFormat(e.target.value)} options={[{ value: "csv", label: "CSV download" }, { value: "json", label: "Preview" }]} />
+              <Select value={format} onChange={(e) => setFormat(e.target.value)} options={[{ value: "csv", label: "CSV download" }, { value: "xlsx", label: "Excel download" }, { value: "pdf", label: "PDF download" }, { value: "json", label: "Preview" }]} />
             </Field>
           </div>
-          <Button disabled={busy || !clientId}>{busy ? "Working…" : format === "csv" ? "Download" : "Preview"}</Button>
+          <Button disabled={busy || !clientId}>{busy ? "Working…" : format !== "json" ? "Download" : "Preview"}</Button>
         </form>
       </Card>
       <ErrorText error={friendly(error)} />

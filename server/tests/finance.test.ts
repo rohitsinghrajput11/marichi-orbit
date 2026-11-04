@@ -66,7 +66,7 @@ describe("budget monitoring", () => {
     expect(res.body.margin.margin).toBe("18450.00");
   });
 
-  it("fires 50% and 80% alerts once each, to the PM and Account Manager", async () => {
+  it("fires 50% and 80% alerts once each from approved time only, to the PM and Account Manager", async () => {
     for (let i = 0; i < 3; i++) {
       await TimeLog.create({ userId: dev._id, orgId: org._id, projectId: project._id, workItemId: task._id, hours: 15, date: new Date(), billable: true, status: "approved" });
     }
@@ -75,6 +75,12 @@ describe("budget monitoring", () => {
     for (let i = 0; i < 2; i++) {
       await TimeLog.create({ userId: dev._id, orgId: org._id, projectId: project._id, workItemId: task._id, hours: 15, date: new Date(), billable: true, status: "submitted" });
     }
+    expect(await checkBudgetAlerts(project._id)).toEqual([]);
+    const budget = await api().get(`/api/v1/projects/${project._id}/budget`).set("Authorization", await tokenFor(fn1));
+    expect(budget.body.hours.approved).toBe(55.25);
+    expect(budget.body.hours.pending).toBe(30);
+    expect(budget.body.money.actualValue).toBe(budget.body.money.billedAmount);
+    await TimeLog.updateMany({ projectId: project._id, status: "submitted" }, { status: "approved" });
     expect(await checkBudgetAlerts(project._id)).toEqual([80]);
     expect(await Notification.countDocuments({ userId: pm._id, type: "budget_threshold" })).toBe(2);
     expect(await Notification.countDocuments({ userId: am._id, type: "budget_threshold" })).toBe(2);
@@ -89,7 +95,7 @@ describe("budget monitoring", () => {
     expect(res.headers["content-type"]).toMatch(/text\/csv/);
     const lines = res.text.trim().split("\n");
     expect(lines[0]).toContain("amount");
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(7);
     expect(await AuditEvent.countDocuments({ action: "invoice.exported" })).toBe(1);
     expect((await api().get(`/api/v1/finance/invoice-export?clientId=${client._id}&from=${from}&to=${to}`).set("Authorization", await tokenFor(pm))).status).toBe(403);
   });

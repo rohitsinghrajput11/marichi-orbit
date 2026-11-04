@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../../middleware/auth.middleware.js";
 import { objectId, pageQuery, validate } from "../../middleware/validate.middleware.js";
+import { formatQuery } from "../reports/export.js";
 import * as controller from "./audit.controller.js";
 
 const router = Router();
@@ -19,6 +20,6 @@ export const querySchema = pageQuery.extend({
 router.use(requireAuth);
 
 router.get("/", validate(querySchema, "query"), controller.listEvents);
-router.get("/export", validate(querySchema, "query"), controller.exportEvents);
+router.get("/export", validate(querySchema.extend(formatQuery.shape), "query"), controller.exportEvents);
 
 export default router;

@@ -1,19 +1,25 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, labelize } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
-import type { Project, Template } from "@/lib/types";
+import { PRIORITIES, type Project, type Template } from "@/lib/types";
 
 const ITEM_TYPES = ["epic", "user_story", "feature", "task", "subtask", "bug", "deliverable"];
 
+function split(value: string, separator: string) {
+  const parts = value.split(separator).map((v) => v.trim()).filter(Boolean);
+  return parts.length ? parts : undefined;
+}
+
 type MilestoneRow = { key: string; name: string; kind: string; offsetDays: string };
-type ItemRow = { key: string; type: string; title: string; parentKey: string; milestoneKey: string; estimateHours: string };
+type ItemRow = { key: string; type: string; title: string; parentKey: string; milestoneKey: string; estimateHours: string; priority: string; visibility: string; labels: string; checklist: string };
 type TemplateDetail = Omit<Template, "milestones" | "workItems"> & {
   milestones?: { key: string; name: string; kind?: string; offsetDays?: number }[];
-  workItems?: { key: string; type: string; title: string; parentKey?: string; milestoneKey?: string; estimateHours?: number }[];
+  workItems?: { key: string; type: string; title: string; parentKey?: string; milestoneKey?: string; estimateHours?: number; priority?: string; labels?: string[]; checklist?: string[] }[];
 };
 
 function TemplateView({ id, onChanged }: { id: string; onChanged: () => void }) {
@@ -70,6 +76,9 @@ function TemplateView({ id, onChanged }: { id: string; onChanged: () => void }) 
                 </span>
                 <Badge tone="gray">{w.type}</Badge>
                 {w.milestoneKey && <span className="text-xs text-muted">{w.milestoneKey}</span>}
+                {w.priority && <Badge>{w.priority}</Badge>}
+                {!!w.labels?.length && <span className="text-xs text-muted">{w.labels.join(", ")}</span>}
+                {!!w.checklist?.length && <span className="text-xs text-muted">{w.checklist.length} checks</span>}
                 {w.estimateHours !== undefined && <span className="w-12 text-right text-xs text-muted">{w.estimateHours}h</span>}
               </div>
             ))}
@@ -121,6 +130,10 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
             parentKey: w.parentKey || undefined,
             milestoneKey: w.milestoneKey || undefined,
             estimateHours: w.estimateHours === "" ? undefined : Number(w.estimateHours),
+            priority: w.priority || undefined,
+            visibility: w.visibility || undefined,
+            labels: split(w.labels, ","),
+            checklist: split(w.checklist, ";"),
           })),
         },
       });
@@ -157,7 +170,7 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
               <Select value={m.kind} onChange={(e) => setMilestone(i, { kind: e.target.value })} options={["phase", "milestone"]} />
               <Input placeholder="Days" type="number" min={0} value={m.offsetDays} onChange={(e) => setMilestone(i, { offsetDays: e.target.value })} />
               <Button type="button" variant="ghost" onClick={() => setMilestones(milestones.filter((_, j) => j !== i))}>
-                ×
+                <X className="size-4" />
               </Button>
             </div>
           ))}
@@ -171,7 +184,7 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
             type="button"
             size="sm"
             variant="secondary"
-            onClick={() => setItems([...items, { key: `W${items.length + 1}`, type: projectType === "service" ? "deliverable" : "task", title: "", parentKey: "", milestoneKey: "", estimateHours: "" }])}
+            onClick={() => setItems([...items, { key: `W${items.length + 1}`, type: projectType === "service" ? "deliverable" : "task", title: "", parentKey: "", milestoneKey: "", estimateHours: "", priority: "", visibility: "", labels: "", checklist: "" }])}
           >
             Add work item
           </Button>
@@ -197,6 +210,10 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
                 options={milestones.filter((m) => m.key).map((m) => ({ value: m.key, label: `${m.key} ${m.name}` }))}
               />
               <Input placeholder="Est. hours" type="number" min={0} step="0.5" value={w.estimateHours} onChange={(e) => setItem(i, { estimateHours: e.target.value })} />
+              <Select value={w.priority} onChange={(e) => setItem(i, { priority: e.target.value })} options={PRIORITIES} placeholder="Priority" />
+              <Select className="sm:col-span-2" value={w.visibility} onChange={(e) => setItem(i, { visibility: e.target.value })} options={["internal", "shared"]} placeholder="Visibility" />
+              <Input className="sm:col-span-2" placeholder="Labels (comma separated)" value={w.labels} onChange={(e) => setItem(i, { labels: e.target.value })} />
+              <Input className="col-span-2 sm:col-span-5" placeholder="Checklist (separate with ;)" value={w.checklist} onChange={(e) => setItem(i, { checklist: e.target.value })} />
               <Button type="button" variant="ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>
                 Remove
               </Button>

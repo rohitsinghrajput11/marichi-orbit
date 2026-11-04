@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import * as authService from "./auth.service.js";
+import * as ssoService from "./sso.service.js";
 import { userPermissions } from "../roles/authorization.service.js";
 import { User } from "../users/user.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
@@ -73,6 +74,23 @@ export async function me(req: Request, res: Response) {
   res.json({ user, bindings, orgPermissions: await userPermissions(req.user!) });
 }
 
-export async function ssoStart(req: Request, _res: Response) {
-  authService.ssoStart(String(req.params.provider));
+export async function ssoProviders(_req: Request, res: Response) {
+  res.json({ providers: ssoService.enabledProviders() });
+}
+
+export async function ssoStart(req: Request, res: Response) {
+  res.redirect(await ssoService.startSso(String(req.params.provider)));
+}
+
+export async function ssoCallback(req: Request, res: Response) {
+  try {
+    const code = await ssoService.handleCallback(String(req.params.provider), req.query);
+    res.redirect(ssoService.loginRedirect({ sso: code }));
+  } catch (err) {
+    res.redirect(ssoService.loginRedirect({ ssoError: err instanceof Error ? err.message : "SSO sign-in failed" }));
+  }
+}
+
+export async function ssoExchange(req: Request, res: Response) {
+  res.json(await ssoService.exchangeCode(req.body.code, ip(req), agent(req)));
 }

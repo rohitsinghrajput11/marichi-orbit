@@ -83,8 +83,8 @@ export default function NotificationsPage() {
               </>
             );
             return (
-              <div key={n._id} className={cn("flex items-start gap-3 px-4 py-3", !n.isRead && "bg-primary/5")}>
-                <span className={cn("mt-2 h-2 w-2 shrink-0 rounded-full", n.isRead ? "bg-transparent" : "bg-primary")} />
+              <div key={n._id} className={cn("flex items-start gap-3 px-4 py-3", !n.isRead && "bg-accent/5")}>
+                <span className={cn("mt-2 h-2 w-2 shrink-0 rounded-full", n.isRead ? "bg-transparent" : "bg-accent")} />
                 {href ? (
                   <Link href={href} className="min-w-0 flex-1 hover:underline" onClick={() => markRead(n)}>
                     {body}

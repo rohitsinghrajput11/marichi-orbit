@@ -13,6 +13,7 @@ const notificationSchema = new mongoose.Schema(
         "task_unassigned",
         "mentioned",
         "status_changed",
+        "work_item_completed",
         "comment_added",
         "overdue",
         "timesheet_submitted",
@@ -31,7 +32,7 @@ const notificationSchema = new mongoose.Schema(
     entityType: { type: String },
     entityId: { type: mongoose.Schema.Types.ObjectId },
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project" },
-    emailStatus: { type: String, enum: ["not_sent", "logged"], default: "not_sent" },
+    emailStatus: { type: String, enum: ["not_sent", "logged", "sent", "failed"], default: "not_sent" },
     isRead: { type: Boolean, default: false },
   },
   { timestamps: true }

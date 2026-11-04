@@ -6,32 +6,21 @@ import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
 import type { Attachment, Project } from "@/lib/types";
 import { refName } from "@/lib/types";
-import { Badge, Button, ErrorText, Modal, Select, Spinner, Table, Td, formatDateTime } from "@/components/ui";
-
-type Doc = Attachment & { previousVersionId?: string };
-
-function formatSize(bytes: number) {
-  if (!bytes) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  const value = bytes / 1024 ** i;
-  return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
-}
+import { AttachmentVersions, VersionBadge, formatSize, uploadVersion } from "@/components/attachment-versions";
+import { Badge, Button, ErrorText, Select, Spinner, Table, Td, formatDateTime } from "@/components/ui";
 
 export function FilesTab({ project }: { project: Project }) {
   const { me } = useAuth();
   const internal = !me?.user.isExternal;
-  const { data, error, loading, reload } = useApi<Doc[]>("/attachments", { projectId: project._id });
+  const { data, error, loading, reload } = useApi<Attachment[]>("/attachments", { projectId: project._id });
   const [visibility, setVisibility] = useState("internal");
-  const [versionOf, setVersionOf] = useState<Doc | null>(null);
-  const [historyOf, setHistoryOf] = useState<Doc | null>(null);
+  const [versionOf, setVersionOf] = useState<Attachment | null>(null);
+  const [historyOf, setHistoryOf] = useState<Attachment | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const action = useAction();
+  const files = data ?? [];
 
-  const superseded = new Set((data ?? []).map((f) => f.previousVersionId).filter(Boolean));
-  const files = (data ?? []).filter((f) => !superseded.has(f._id));
-
-  function pick(target: Doc | null) {
+  function pick(target: Attachment | null) {
     setVersionOf(target);
     input.current?.click();
   }
@@ -40,18 +29,21 @@ export function FilesTab({ project }: { project: Project }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    form.append("projectId", project._id);
-    form.append("visibility", versionOf?.visibility ?? (internal ? visibility : "shared"));
-    if (versionOf) form.append("previousVersionId", versionOf._id);
-    await action.run(() => api("/attachments", { body: form }));
+    if (versionOf) {
+      await action.run(() => uploadVersion(versionOf._id, file));
+    } else {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("projectId", project._id);
+      form.append("visibility", internal ? visibility : "shared");
+      await action.run(() => api("/attachments", { body: form }));
+    }
     setVersionOf(null);
     reload();
   }
 
-  async function del(file: Doc) {
-    if (!confirm(`Delete ${file.fileName}?`)) return;
+  async function del(file: Attachment) {
+    if (!confirm(`Delete version ${file.version} of ${file.fileName}?`)) return;
     await action.run(() => api(`/attachments/${file._id}`, { method: "DELETE" }));
     reload();
   }
@@ -60,7 +52,7 @@ export function FilesTab({ project }: { project: Project }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-muted">
-          {files.length} file{files.length === 1 ? "" : "s"}
+          {files.length} file{files.length === 1 ? "" : "s"} · uploading a file with an existing name adds a new version
         </div>
         <div className="flex items-center gap-2">
           {internal && (
@@ -87,14 +79,8 @@ export function FilesTab({ project }: { project: Project }) {
                 </button>
                 {file.fileType && <div className="text-xs text-muted">{file.fileType}</div>}
               </Td>
-              <Td>
-                {file.version > 1 ? (
-                  <button className="cursor-pointer text-primary hover:underline" onClick={() => setHistoryOf(file)}>
-                    v{file.version}
-                  </button>
-                ) : (
-                  "v1"
-                )}
+              <Td className="whitespace-nowrap">
+                <VersionBadge attachment={file} onClick={() => setHistoryOf(file)} />
               </Td>
               <Td className="tabular-nums whitespace-nowrap">{formatSize(file.size)}</Td>
               <Td>
@@ -120,41 +106,7 @@ export function FilesTab({ project }: { project: Project }) {
           ))}
         </Table>
       )}
-      {historyOf && <VersionsModal file={historyOf} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <AttachmentVersions attachment={historyOf} onClose={() => setHistoryOf(null)} onChanged={reload} />}
     </div>
-  );
-}
-
-function VersionsModal({ file, onClose }: { file: Doc; onClose: () => void }) {
-  const { data, error, loading } = useApi<Doc[]>(`/attachments/${file._id}/versions`);
-  const action = useAction();
-
-  return (
-    <Modal open onClose={onClose} title={`Versions of ${file.fileName}`} wide>
-      <div className="flex flex-col gap-3">
-        <ErrorText error={error ?? action.error} />
-        {loading ? (
-          <Spinner />
-        ) : (
-          <ul className="divide-y rounded-md border">
-            {data?.map((v) => (
-              <li key={v._id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                <div>
-                  <div className="font-medium">
-                    v{v.version} · {v.fileName}
-                  </div>
-                  <div className="text-xs text-muted">
-                    {formatSize(v.size)} · {formatDateTime(v.createdAt)}
-                  </div>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => action.run(() => download(`/attachments/${v._id}/download`, v.fileName))}>
-                  Download
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Modal>
   );
 }

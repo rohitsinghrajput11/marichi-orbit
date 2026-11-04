@@ -6,21 +6,24 @@ import { api, bind, createClient, createOrg, createProject, createUser, createWo
 
 useTestDatabase();
 
-let org: any, ws: any, product: any, service: any, pm: any, tm: any, other: any, pmAuth: string, tmAuth: string;
+let org: any, ws: any, product: any, service: any, pm: any, tm: any, other: any, clientUser: any, pmAuth: string, tmAuth: string;
 
 beforeAll(async () => {
   org = await createOrg();
   ws = await createWorkspace(org);
   product = await createProject(org, ws, { type: "product" });
-  service = await createProject(org, ws, { type: "service", clientId: (await createClient(org))._id });
+  const client = await createClient(org);
+  service = await createProject(org, ws, { type: "service", clientId: client._id });
   pm = await createUser(org);
   tm = await createUser(org);
   other = await createUser(org);
+  clientUser = await createUser(org, { email: "client-notifications@example.com", isExternal: true, clientId: client._id });
   for (const project of [product, service]) {
     await bind(pm, "PM", "project", project._id);
     await bind(tm, "TM", "project", project._id);
     await bind(other, "TM", "project", project._id);
   }
+  await bind(clientUser, "CL", "project", service._id);
   pmAuth = await tokenFor(pm);
   tmAuth = await tokenFor(tm);
 });
@@ -69,6 +72,16 @@ describe("hierarchy", () => {
 });
 
 describe("workflow transitions", () => {
+  it("notifies project clients when a work item is completed", async () => {
+    const task = await create(service._id, { title: "Client update", type: "task", dueDate: "2026-12-01", assigneeId: tm._id.toString() });
+    expect((await update(task.body._id, { status: "in_progress" })).status).toBe(200);
+    expect((await update(task.body._id, { status: "done" })).status).toBe(200);
+
+    const notification = await Notification.findOne({ userId: clientUser._id, type: "work_item_completed", entityId: task.body._id }).lean();
+    expect(notification?.title).toContain("completed");
+    expect(notification?.emailStatus).toBe("logged");
+  });
+
   it("needs an assignee before In Progress and a reason to block", async () => {
     const task = await create(product._id, { title: "Flow", type: "task" });
     expect((await update(task.body._id, { status: "in_progress" })).status).toBe(422);

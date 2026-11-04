@@ -141,7 +141,7 @@ function ReportModal({ report, editable, onClose, onSaved }: { report: Report; e
               <span className="tabular-nums">{progress.percent}%</span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${progress.percent}%` }} />
+              <div className="h-full rounded-full bg-accent" style={{ width: `${progress.percent}%` }} />
             </div>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
               <span>

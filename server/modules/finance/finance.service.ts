@@ -40,9 +40,9 @@ export async function computeFinancials(project: any) {
     const bill = rate ? toPaise(rate.billRate) : 0;
     const cost = rate ? toPaise(rate.costRate) : 0;
     const centiHours = Math.round(log.hours * 100);
-    valuePaise += Math.round((centiHours * bill) / 100);
-    if (log.date.getTime() >= since) recentHours += log.hours;
     if (log.status === "approved") {
+      valuePaise += Math.round((centiHours * bill) / 100);
+      if (log.date.getTime() >= since) recentHours += log.hours;
       approvedHours += log.hours;
       costPaise += Math.round((centiHours * cost) / 100);
       if (log.billable) {
@@ -59,7 +59,7 @@ export async function computeFinancials(project: any) {
   const contractPaise = toPaise(details.contractValue);
   const fixedRevenue = ["fixed_price", "milestone_based"].includes(details.billingModel);
   const revenuePaise = fixedRevenue ? contractPaise : billedPaise;
-  const usedHours = approvedHours + pendingHours;
+  const usedHours = approvedHours;
   const burnRateHoursPerWeek = round(recentHours / 4);
   const remainingHours = budgetHours - usedHours;
 

@@ -86,14 +86,14 @@ export async function decideDeliverable(user: AuthUser, deliverableId: string, d
     { _id: deliverable._id },
     accepted
       ? { status: "accepted", clientDecision: "accepted", completedAt: new Date() }
-      : { status: "in_progress", clientDecision: "rejected" }
+      : { status: "rejected", clientDecision: "rejected" }
   );
   await WorkItemHistory.create({
     workItemId: deliverable._id,
     projectId: project._id,
     actorId: user.id,
     action: accepted ? "client_accepted" : "client_rejected",
-    changes: [{ field: "status", oldValue: "submitted_to_client", newValue: accepted ? "accepted" : "in_progress" }],
+    changes: [{ field: "status", oldValue: "submitted_to_client", newValue: accepted ? "accepted" : "rejected" }],
   });
 
   await recordAudit({

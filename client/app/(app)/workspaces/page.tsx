@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, labelize } from "@/components/ui";
@@ -88,8 +89,8 @@ function WorkspaceDetail({ id, onEdit, onChanged }: { id: string; onEdit: (w: Wo
       </div>
       <ErrorText error={action.error} />
       <div className="flex flex-wrap justify-between gap-2">
-        <Link href="/projects" className="inline-flex h-9 items-center text-primary hover:underline">
-          View projects →
+        <Link href="/projects" className="inline-flex h-9 items-center gap-1.5 font-medium text-foreground hover:text-accent">
+          View projects <ArrowRight className="size-4" />
         </Link>
         {can("workspace.manage") && (
           <div className="flex gap-2">
@@ -136,7 +137,7 @@ export default function WorkspacesPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((w) => (
             <button key={w._id} onClick={() => setViewing(w._id)} className="cursor-pointer text-left">
-              <Card className="h-full p-4 transition-colors hover:border-primary/50">
+              <Card className="h-full p-4 transition-colors hover:border-accent/50">
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-medium">{w.name}</div>
                   <Badge>{w.status}</Badge>
