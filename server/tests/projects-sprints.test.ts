@@ -88,9 +88,9 @@ describe("sprints and releases", () => {
     const s2 = await api().post(`/api/v1/projects/${project._id}/sprints`).set("Authorization", auth).send({ name: "Sprint 2", startDate: new Date(Date.now() + 11 * 86400000).toISOString(), endDate: new Date(Date.now() + 25 * 86400000).toISOString() });
     expect(s1.status).toBe(201);
 
-    const done = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Done story", type: "user_story", storyPoints: 5, assigneeId: pm._id.toString() });
-    const open = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Open story", type: "user_story", storyPoints: 3 });
-    const epic = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Epic", type: "epic" });
+    const done = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Done story", type: "user_story", dueDate: "2026-12-01", storyPoints: 5, assigneeId: pm._id.toString() });
+    const open = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Open story", type: "user_story", dueDate: "2026-12-01", storyPoints: 3 });
+    const epic = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", auth).send({ title: "Epic", type: "epic", dueDate: "2026-12-01" });
 
     expect((await api().post(`/api/v1/sprints/${s1.body._id}/items`).set("Authorization", auth).send({ itemIds: [epic.body._id] })).status).toBe(422);
     const planned = await api().post(`/api/v1/sprints/${s1.body._id}/items`).set("Authorization", auth).send({ itemIds: [done.body._id, open.body._id] });

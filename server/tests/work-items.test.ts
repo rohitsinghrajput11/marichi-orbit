@@ -28,7 +28,11 @@ beforeAll(async () => {
   tmAuth = await tokenFor(tm);
 });
 
-const create = (projectId: any, body: any, auth = pmAuth) => api().post(`/api/v1/projects/${projectId}/work-items`).set("Authorization", auth).send(body);
+const create = (projectId: any, body: any, auth = pmAuth) =>
+  api()
+    .post(`/api/v1/projects/${projectId}/work-items`)
+    .set("Authorization", auth)
+    .send({ dueDate: "2026-12-01", ...body });
 const update = (id: any, body: any, auth = pmAuth) => api().patch(`/api/v1/work-items/${id}`).set("Authorization", auth).send(body);
 
 describe("hierarchy", () => {
@@ -55,8 +59,9 @@ describe("hierarchy", () => {
     expect((await update(story.body._id, { parentId: task.body._id })).status).toBe(422);
   });
 
-  it("requires due dates on service items", async () => {
-    expect((await create(service._id, { title: "No date", type: "deliverable" })).status).toBe(400);
+  it("requires due dates on every work item", async () => {
+    const missingDate = await api().post(`/api/v1/projects/${service._id}/work-items`).set("Authorization", pmAuth).send({ title: "No date", type: "deliverable" });
+    expect(missingDate.status).toBe(400);
     expect((await create(service._id, { title: "Dated", type: "deliverable", dueDate: "2026-12-01" })).status).toBe(201);
   });
 
@@ -130,20 +135,20 @@ describe("dependencies, bulk and import", () => {
   });
 
   it("validates CSV rows in a dry run and imports valid files", async () => {
-    const csv = `title,type,priority,assigneeEmail\nGood row,task,high,\n,task,low,\nBad type,deliverable,low,\nUnknown,task,low,ghost@example.com`;
+    const csv = `title,type,priority,assigneeEmail,dueDate\nGood row,task,high,,2026-12-01\n,task,low,,2026-12-01\nBad type,deliverable,low,,2026-12-01\nUnknown,task,low,ghost@example.com,2026-12-01`;
     const dry = await api().post(`/api/v1/projects/${product._id}/work-items/import`).set("Authorization", pmAuth).send({ csv, dryRun: true });
     expect(dry.status).toBe(200);
     expect(dry.body.valid).toBe(1);
     expect(dry.body.invalid).toBe(3);
     expect(dry.body.results[1].errors).toContain("title is required");
 
-    const real = await api().post(`/api/v1/projects/${product._id}/work-items/import`).set("Authorization", pmAuth).send({ csv: "title,type\nImported,task", dryRun: false });
+    const real = await api().post(`/api/v1/projects/${product._id}/work-items/import`).set("Authorization", pmAuth).send({ csv: "title,type,dueDate\nImported,task,2026-12-01", dryRun: false });
     expect(real.body.results[0].status).toBe("created");
   });
 
   it("bulk edits and paginates lists", async () => {
     const lines = Array.from({ length: 12 }, (_, i) => `Bulk ${i}`);
-    const bulk = await api().post(`/api/v1/projects/${product._id}/work-items/bulk`).set("Authorization", pmAuth).send({ lines });
+    const bulk = await api().post(`/api/v1/projects/${product._id}/work-items/bulk`).set("Authorization", pmAuth).send({ lines, defaults: { dueDate: "2026-12-01" } });
     expect(bulk.body.created).toBe(12);
     const ids = bulk.body.results.slice(0, 3).map((r: any) => r.id);
     const edit = await api().patch(`/api/v1/projects/${product._id}/work-items/bulk`).set("Authorization", pmAuth).send({ ids, changes: { priority: "critical" } });

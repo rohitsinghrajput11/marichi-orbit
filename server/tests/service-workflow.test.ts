@@ -130,10 +130,10 @@ describe("change requests", () => {
 
   it("converts a client request into a task", async () => {
     const clientAuth = await tokenFor(clientAdmin);
-    const request = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", clientAuth).send({ title: "Please add export", type: "client_request" });
+    const request = await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", clientAuth).send({ title: "Please add export", type: "client_request", dueDate: "2026-12-01" });
     expect(request.status).toBe(201);
     expect(request.body.visibility).toBe("shared");
-    expect((await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", clientAuth).send({ title: "Sneaky", type: "task" })).status).toBe(403);
+    expect((await api().post(`/api/v1/projects/${project._id}/work-items`).set("Authorization", clientAuth).send({ title: "Sneaky", type: "task", dueDate: "2026-12-01" })).status).toBe(403);
 
     const converted = await api().post(`/api/v1/work-items/${request.body._id}/convert`).set("Authorization", await tokenFor(pm)).send({ to: "task", dueDate: "2026-12-15" });
     expect(converted.status).toBe(201);

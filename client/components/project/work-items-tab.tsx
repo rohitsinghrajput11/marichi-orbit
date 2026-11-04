@@ -502,7 +502,6 @@ function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose:
   const [summary, setSummary] = useState<string | null>(null);
   const [results, setResults] = useState<BulkResult[]>([]);
   const [validated, setValidated] = useState(false);
-  const dueRequired = project.type === "service";
   const lines = text
     .split("\n")
     .map((l) => l.trim())
@@ -567,8 +566,8 @@ function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose:
           <Field label="Titles" hint="One task per line, up to 200">
             <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} required autoFocus />
           </Field>
-          <Field label={dueRequired ? "Due date" : "Due date (optional)"}>
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required={dueRequired} />
+          <Field label="Due date">
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
           </Field>
           <div className="flex justify-end">
             <Button disabled={busy || lines.length === 0}>{busy ? "Adding…" : `Add ${lines.length} task${lines.length === 1 ? "" : "s"}`}</Button>
@@ -648,7 +647,6 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
   const milestones = useApi<Milestone[]>(`/projects/${project._id}/milestones`);
 
   const parentOptions = (parents.data?.items ?? []).filter((p) => parentTypes.includes(p.type)).map((p) => ({ value: p._id, label: `${p.key} · ${p.title}` }));
-  const dueRequired = !product && form.type !== "client_request";
   const initial = status && ["backlog", "todo"].includes(status) ? status : undefined;
   const split = (value: string, separator: string) =>
     value
@@ -716,8 +714,8 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
           <Field label="Start date (optional)">
             <Input type="date" value={form.startDate} onChange={set("startDate")} />
           </Field>
-          <Field label={dueRequired ? "Due date" : "Due date (optional)"}>
-            <Input type="date" value={form.dueDate} onChange={set("dueDate")} required={dueRequired} />
+          <Field label="Due date">
+            <Input type="date" value={form.dueDate} onChange={set("dueDate")} required />
           </Field>
           <Field label="Estimate (hours)">
             <Input type="number" min="0" step="0.5" value={form.estimateHours} onChange={set("estimateHours")} />

@@ -170,7 +170,7 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
   await validateLinks(project, data);
   await validateCustomFields(user.orgId, project.type, data.customFields, "work_item");
 
-  if (project.type === "service" && !data.dueDate && !isRequest) throw new HttpError(400, "Due date is required for service project items");
+  if (!data.dueDate) throw new HttpError(400, "Due date is required for all work items");
   if (data.startDate && data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) throw new HttpError(400, "Due date cannot be before start date");
 
   if (data.assigneeId) {
@@ -282,7 +282,6 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   const startDate = data.startDate !== undefined ? data.startDate : item.startDate;
   const dueDate = data.dueDate !== undefined ? data.dueDate : item.dueDate;
   if (startDate && dueDate && new Date(dueDate) < new Date(startDate)) throw new HttpError(400, "Due date cannot be before start date");
-  if (project.type === "service" && data.dueDate === null && item.type !== "client_request") throw new HttpError(400, "Due date is required for service project items");
 
   const changes: { field: string; oldValue: any; newValue: any }[] = [];
   const previousAssignee = item.assigneeId?.toString();
@@ -672,7 +671,7 @@ export async function importCsv(user: AuthUser, projectId: string, csv: string |
     if (row.assigneeEmail && !assignee) errors.push(`unknown assignee ${row.assigneeEmail}`);
     if (row.dueDate && isNaN(Date.parse(row.dueDate))) errors.push("invalid dueDate");
     if (row.startDate && isNaN(Date.parse(row.startDate))) errors.push("invalid startDate");
-    if (project.type === "service" && !row.dueDate) errors.push("dueDate is required for service projects");
+    if (!row.dueDate) errors.push("dueDate is required for all work items");
     if (row.estimateHours && isNaN(Number(row.estimateHours))) errors.push("estimateHours must be a number");
     if (row.storyPoints && isNaN(Number(row.storyPoints))) errors.push("storyPoints must be a number");
     if (row.parentKey && !createdByKey.has(row.parentKey) && !(await WorkItem.exists({ projectId: project._id, key: row.parentKey }))) {
