@@ -90,6 +90,8 @@ Request flow: `requireAuth` → Zod `validate` → controller → service (calls
 - Email + password (bcrypt, min 12 chars), lockout after 5 failures for 15 min, rate-limited auth routes.
 - Access JWT (15 min) bound to a server-side session: 12 h absolute lifetime, idle timeout from org settings
   (default 30 min), refresh-token rotation (stored as SHA-256), logout, logout-all, admin remote sign-out.
+  Browser sessions use HTTP-only `orbit.access` and `orbit.refresh` cookies; tokens are not stored in browser
+  localStorage. Configure `COOKIE_SECURE` and `COOKIE_SAME_SITE` for deployed environments.
   Suspending/deactivating a user is effective on the next request.
 - Invitations and password resets use single-use, expiring, hashed tokens.
 - TOTP 2FA (otplib) is mandatory for roles in `organization.mfaRequiredRoles`

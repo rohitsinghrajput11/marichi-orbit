@@ -37,6 +37,7 @@ export const updateWorkItemSchema = z.object({
   status: z.enum(WORK_ITEM_STATUSES as [string, ...string[]]).optional(),
   priority: z.enum(["critical", "high", "medium", "low"]).optional(),
   parentId: objectId.nullable().optional(),
+  clientId: objectId.nullable().optional(),
   assigneeId: objectId.nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
   dueDate: z.coerce.date().optional(),

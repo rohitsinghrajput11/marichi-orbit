@@ -7,7 +7,9 @@ import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { sendEmail } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
+import { Client } from "../clients/client.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
+import { Role } from "../roles/role.model.js";
 import { User } from "../users/user.model.js";
 import { AuthToken } from "./auth-token.model.js";
 import { Session } from "./session.model.js";
@@ -103,7 +105,17 @@ export async function login(email: string, password: string, ip?: string, userAg
 }
 
 export async function requestClientOtp(email: string) {
-  const user = await User.findOne({ email: email.toLowerCase(), isExternal: true, status: "active" });
+  const normalizedEmail = email.toLowerCase();
+  let user = await User.findOne({ email: normalizedEmail, isExternal: true, status: "active" });
+  if (!user) {
+    const client = await Client.findOne({ email: normalizedEmail, status: "active" }).lean();
+    if (client) {
+      const role = await Role.findOne({ baseRoleCode: "CL", isExternal: true, status: "active", $or: [{ orgId: null }, { orgId: client.orgId }] }).sort({ orgId: -1 }).lean();
+      if (!role) throw new HttpError(422, "Client role is not configured");
+      user = await User.create({ orgId: client.orgId, name: client.name, email: normalizedEmail, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
+      await RoleBinding.create({ orgId: client.orgId, userId: user._id, roleId: role._id, roleCode: role.code, scopeType: "client", scopeId: client._id });
+    }
+  }
   if (user) {
     const code = otpCode();
     await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: hashToken(code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });

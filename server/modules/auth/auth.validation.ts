@@ -26,10 +26,6 @@ export const mfaDisableSchema = z.object({
   code: z.string().length(6),
 });
 
-export const refreshSchema = z.object({
-  refreshToken: z.string().min(1),
-});
-
 export const forgotPasswordSchema = z.object({
   email: z.email(),
 });
@@ -52,4 +48,8 @@ export const acceptInvitationSchema = z.object({
 
 export const ssoExchangeSchema = z.object({
   code: z.string().min(1).max(200),
+});
+
+export const refreshSchema = z.object({
+  refreshToken: z.string().min(1).optional(),
 });

@@ -14,6 +14,7 @@ const notificationSchema = new mongoose.Schema(
         "mentioned",
         "status_changed",
         "work_item_completed",
+        "work_item_blocked",
         "comment_added",
         "overdue",
         "timesheet_submitted",

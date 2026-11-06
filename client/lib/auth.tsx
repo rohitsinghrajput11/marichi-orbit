@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, clearTokens, hasSession } from "./api";
+import { api } from "./api";
 import type { Binding, User } from "./types";
 
 type Me = { user: User; bindings: Binding[]; orgPermissions: string[] };
@@ -22,11 +22,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    if (!hasSession()) {
-      setMe(null);
-      setLoading(false);
-      return;
-    }
     try {
       setMe(await api<Me>("/auth/me"));
     } catch {
@@ -48,7 +43,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {}
-    clearTokens();
     window.location.href = "/login";
   }, []);
 

@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import { AuthCard } from "@/components/auth-card";
 import { QrCode } from "@/components/qr-code";
 import { Button, ErrorText, Field, Input } from "@/components/ui";
-import { api, saveTokens, type Tokens } from "@/lib/api";
+import { api, type Tokens } from "@/lib/api";
 import { useAction } from "@/lib/use-api";
 
-type LoginResult = Partial<Tokens> & { mfaRequired?: boolean; mfaSetupRequired?: boolean; mfaToken?: string };
+type LoginResult = Tokens & { mfaRequired?: boolean; mfaSetupRequired?: boolean; mfaToken?: string };
 
 type Step = "credentials" | "client-email" | "client-otp" | "verify" | "setup" | "recovery";
 
@@ -23,13 +23,12 @@ export default function LoginPage() {
   const [providers, setProviders] = useState<string[]>([]);
   const { busy, error, setError, run } = useAction();
 
-  const finish = (tokens: Tokens) => {
-    saveTokens(tokens);
+  const finish = (_tokens?: Tokens) => {
     window.location.href = "/dashboard";
   };
 
   const handleResult = async (res: LoginResult) => {
-    if (res.accessToken) return finish(res as Tokens);
+    if (!res.mfaRequired && !res.mfaSetupRequired) return finish(res);
     setMfaToken(res.mfaToken ?? "");
     if (res.mfaSetupRequired) {
       setSetup(await api("/auth/mfa/setup", { body: { mfaToken: res.mfaToken } }));
@@ -78,7 +77,6 @@ export default function LoginPage() {
     e.preventDefault();
     run(async () => {
       const res = await api<Tokens & { recoveryCodes: string[] }>("/auth/mfa/enable", { body: { mfaToken, code: code.trim() } });
-      saveTokens(res);
       setRecoveryCodes(res.recoveryCodes);
       setStep("recovery");
     });

@@ -233,7 +233,7 @@ export function BlockedModal({ open, onClose, onConfirm, people, busy }: { open:
   );
 }
 
-function CompleteModal({ open, onClose, onConfirm, item, busy }: { open: boolean; onClose: () => void; onConfirm: (file?: File) => void; item: Detail; busy?: boolean }) {
+function CompleteModal({ open, onClose, onConfirm, busy }: { open: boolean; onClose: () => void; onConfirm: (file?: File) => void; busy?: boolean }) {
   const [file, setFile] = useState<File>();
   return (
     <Modal open={open} onClose={onClose} title="Complete client work item">
@@ -268,6 +268,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState("");
   const reviews = useApi<Review[]>(item?.type === "deliverable" ? `/deliverables/${id}/reviews` : null);
+  const clients = useApi<{ _id: string; name: string }[]>(item ? "/clients" : null);
 
   if (loading && !item) return <Spinner />;
   if (!item) return <ErrorText error={error ?? "Work item not found"} />;
@@ -465,7 +466,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
 
-        <Sidebar key={item.updatedAt} item={item} people={people} external={external} disabled={archived || action.busy} onSave={save} onBlock={() => setBlocking(true)} />
+        <Sidebar key={item.updatedAt} item={item} people={people} clients={clients.data ?? []} external={external} disabled={archived || action.busy} onSave={save} onBlock={() => setBlocking(true)} />
       </div>
 
       <BlockedModal
@@ -478,7 +479,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           await save({ status: "blocked", blockedReason, blockedByUserId });
         }}
       />
-      <CompleteModal open={completing} item={item} busy={action.busy} onClose={() => setCompleting(false)} onConfirm={complete} />
+      <CompleteModal open={completing} busy={action.busy} onClose={() => setCompleting(false)} onConfirm={complete} />
       <ConvertModal
         open={converting}
         itemId={id}
@@ -550,7 +551,7 @@ function EditableTitle({ value, onSave, disabled }: { value: string; onSave: (v:
   );
 }
 
-function Sidebar({ item, people, external, disabled, onSave, onBlock }: { item: Detail; people: Person[]; external: boolean; disabled: boolean; onSave: (patch: Record<string, unknown>) => void; onBlock: () => void }) {
+function Sidebar({ item, people, clients, external, disabled, onSave, onBlock }: { item: Detail; people: Person[]; clients: { _id: string; name: string }[]; external: boolean; disabled: boolean; onSave: (patch: Record<string, unknown>) => void; onBlock: () => void }) {
   const assignee = idOf(item.assigneeId);
   const statuses = WORK_ITEM_STATUSES.includes(item.status) ? WORK_ITEM_STATUSES : [...WORK_ITEM_STATUSES, item.status];
   const assigneeOptions = people.map((p) => ({ value: p._id, label: p.name }));
@@ -582,6 +583,17 @@ function Sidebar({ item, people, external, disabled, onSave, onBlock }: { item: 
       <Field label="Assignee">
         <Select value={assignee} disabled={disabled || external} options={assigneeOptions} placeholder="Unassigned" onChange={(e) => onSave({ assigneeId: e.target.value || null })} />
       </Field>
+      {!external && (
+        <Field label="Client" hint="The client is notified when this item is completed">
+          <Select
+            value={idOf(item.clientId)}
+            disabled={disabled}
+            options={clients.map((client) => ({ value: client._id, label: client.name }))}
+            placeholder="No client"
+            onChange={(e) => onSave({ clientId: e.target.value || null })}
+          />
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Start date">
           <Input type="date" disabled={disabled} defaultValue={toDateInput(item.startDate)} onChange={(e) => e.target.value !== toDateInput(item.startDate) && onSave({ startDate: e.target.value || null })} />

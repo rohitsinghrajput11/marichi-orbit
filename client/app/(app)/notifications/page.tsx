@@ -103,26 +103,19 @@ export default function NotificationsPage() {
           })}
         </Card>
       )}
-      );
-          })}
-    </Card>
-  )
-}
-{
-  pages > 1 && (
-    <div className="mt-4 flex items-center justify-end gap-2">
-      <span className="text-muted">
-        Page {page} of {pages}
-      </span>
-      <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-        Previous
-      </Button>
-      <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-        Next
-      </Button>
+      {pages > 1 && (
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <span className="text-muted">
+            Page {page} of {pages}
+          </span>
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
     </div>
-  )
-}
-    </div >
   );
 }

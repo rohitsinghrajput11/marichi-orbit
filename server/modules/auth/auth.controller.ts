@@ -7,10 +7,31 @@ import { RoleBinding } from "../roles/role-binding.model.js";
 
 const ip = (req: Request) => req.ip ?? "";
 const agent = (req: Request) => req.headers["user-agent"] ?? "";
+const ACCESS_COOKIE = "orbit.access";
+const REFRESH_COOKIE = "orbit.refresh";
+const cookieOptions = (maxAge: number, path = "/") => ({
+  httpOnly: true,
+  secure: process.env.COOKIE_SECURE === "true" || process.env.NODE_ENV === "production",
+  sameSite: (process.env.COOKIE_SAME_SITE ?? "lax") as "strict" | "lax" | "none",
+  maxAge,
+  path,
+});
+
+function setSessionCookies(res: Response, result: any) {
+  if (!result?.accessToken || !result.refreshToken) return result;
+  res.cookie(ACCESS_COOKIE, result.accessToken, cookieOptions(result.expiresIn * 1000));
+  res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(12 * 60 * 60 * 1000, "/api/v1/auth"));
+  return result;
+}
+
+function clearSessionCookies(res: Response) {
+  res.clearCookie(ACCESS_COOKIE, cookieOptions(0));
+  res.clearCookie(REFRESH_COOKIE, cookieOptions(0, "/api/v1/auth"));
+}
 
 export async function login(req: Request, res: Response) {
   const result = await authService.login(req.body.email, req.body.password, ip(req), agent(req));
-  res.json(result);
+  res.json(setSessionCookies(res, result));
 }
 
 export async function requestClientOtp(req: Request, res: Response) {
@@ -18,12 +39,12 @@ export async function requestClientOtp(req: Request, res: Response) {
 }
 
 export async function verifyClientOtp(req: Request, res: Response) {
-  res.json(await authService.verifyClientOtp(req.body.email, req.body.code, ip(req), agent(req)));
+  res.json(setSessionCookies(res, await authService.verifyClientOtp(req.body.email, req.body.code, ip(req), agent(req))));
 }
 
 export async function verifyMfa(req: Request, res: Response) {
   const result = await authService.verifyMfaLogin(req.body.mfaToken, req.body.code, ip(req), agent(req));
-  res.json(result);
+  res.json(setSessionCookies(res, result));
 }
 
 export async function setupMfa(req: Request, res: Response) {
@@ -33,7 +54,7 @@ export async function setupMfa(req: Request, res: Response) {
 
 export async function enableMfa(req: Request, res: Response) {
   const result = await authService.enableMfa(req.body.code, req.user?.id, req.body.mfaToken, ip(req), agent(req));
-  res.json(result);
+  res.json(setSessionCookies(res, result));
 }
 
 export async function disableMfa(req: Request, res: Response) {
@@ -42,16 +63,20 @@ export async function disableMfa(req: Request, res: Response) {
 }
 
 export async function refresh(req: Request, res: Response) {
-  res.json(await authService.refresh(req.body.refreshToken));
+  const refreshToken = req.cookies?.[REFRESH_COOKIE] ?? req.body?.refreshToken;
+  if (!refreshToken) return res.status(401).json({ message: "Refresh session missing" });
+  res.json(setSessionCookies(res, await authService.refresh(refreshToken)));
 }
 
 export async function logout(req: Request, res: Response) {
   await authService.logout(req.user!.sessionId);
+  clearSessionCookies(res);
   res.status(204).end();
 }
 
 export async function logoutAll(req: Request, res: Response) {
   await authService.revokeAllSessions(req.user!.id);
+  clearSessionCookies(res);
   res.status(204).end();
 }
 
@@ -100,5 +125,5 @@ export async function ssoCallback(req: Request, res: Response) {
 }
 
 export async function ssoExchange(req: Request, res: Response) {
-  res.json(await ssoService.exchangeCode(req.body.code, ip(req), agent(req)));
+  res.json(setSessionCookies(res, await ssoService.exchangeCode(req.body.code, ip(req), agent(req))));
 }

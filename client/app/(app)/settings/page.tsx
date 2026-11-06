@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { QrCode } from "@/components/qr-code";
 import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Spinner, Tabs, Textarea, labelize, toDateInput } from "@/components/ui";
-import { api, clearTokens } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
 import type { Role } from "@/lib/types";
@@ -325,7 +325,6 @@ function SessionsSection() {
     if (!confirm("Sign out of every device, including this one?")) return;
     run(async () => {
       await api("/auth/logout-all", { method: "POST" });
-      clearTokens();
       window.location.href = "/login";
     });
   };

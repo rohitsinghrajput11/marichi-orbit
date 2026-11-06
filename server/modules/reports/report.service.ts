@@ -202,7 +202,7 @@ export async function portfolio(user: AuthUser, query: any) {
 
 export async function projectSummary(user: AuthUser, projectId: string) {
   const project = await loadVisibleProject(user, projectId);
-  await authorize(user, "report.view.project", { project });
+  if (!user.isExternal) await authorize(user, "report.view.project", { project });
   const access = (await workItemFilter(user, project)) ?? { _id: null };
   const statusCounts = await WorkItem.aggregate([{ $match: { projectId: project._id, archivedAt: null, ...access } }, { $group: { _id: "$status", count: { $sum: 1 } } }]);
   const milestones = await Milestone.find({ projectId: project._id }).sort({ dueDate: 1 }).lean();

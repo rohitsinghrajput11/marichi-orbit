@@ -771,7 +771,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
             />
           </Field>
           <Field label="Client (optional)" hint="The client will be notified when this item is completed">
-            <Select value={form.clientId} onChange={set("clientId")} options={(clients.data ?? []).filter((c) => c._id === project.clientId).map((c) => ({ value: c._id, label: c.name }))} placeholder="No client" />
+            <Select value={form.clientId} onChange={set("clientId")} options={(clients.data ?? []).map((c) => ({ value: c._id, label: c.name }))} placeholder="No client" />
           </Field>
           {!product && (
             <Field label="Billable">

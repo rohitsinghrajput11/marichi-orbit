@@ -18,7 +18,7 @@ router.post("/mfa/enable", authLimiter, validate(schema.mfaEnableSchema), contro
 router.post("/me/mfa/setup", requireAuth, controller.setupMfa);
 router.post("/me/mfa/enable", requireAuth, validate(schema.mfaEnableSchema), controller.enableMfa);
 router.post("/me/mfa/disable", requireAuth, validate(schema.mfaDisableSchema), controller.disableMfa);
-router.post("/refresh", authLimiter, validate(schema.refreshSchema), controller.refresh);
+router.post("/refresh", authLimiter, controller.refresh);
 router.post("/logout", requireAuth, controller.logout);
 router.post("/logout-all", requireAuth, controller.logoutAll);
 router.post("/forgot-password", authLimiter, validate(schema.forgotPasswordSchema), controller.forgotPassword);

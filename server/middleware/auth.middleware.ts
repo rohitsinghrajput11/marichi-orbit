@@ -27,14 +27,16 @@ declare global {
 export const JWT_SECRET = process.env.JWT_SECRET ?? "dev-only-secret-change-me";
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const cookieToken = req.cookies?.["orbit.access"];
   const header = req.headers.authorization;
-  if (!header?.startsWith("Bearer ")) {
+  const token = cookieToken ?? (header?.startsWith("Bearer ") ? header.slice(7) : null);
+  if (!token) {
     return res.status(401).json({ message: "Authentication required" });
   }
 
   let payload: { sub: string; sid: string; type: string };
   try {
-    payload = jwt.verify(header.slice(7), JWT_SECRET) as any;
+    payload = jwt.verify(token, JWT_SECRET) as any;
   } catch {
     return res.status(401).json({ message: "Invalid or expired token" });
   }

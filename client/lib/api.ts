@@ -1,10 +1,6 @@
 const BASE = "/api/v1";
-const ACCESS = "orbit.accessToken";
-const REFRESH = "orbit.refreshToken";
-const EXPIRES = "orbit.expiresAt";
 
-export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
-
+export type Tokens = { expiresIn?: number };
 export type Paged<T> = { items: T[]; total: number; page: number; limit: number };
 
 export class ApiError extends Error {
@@ -17,59 +13,27 @@ export class ApiError extends Error {
   }
 }
 
-function read(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 export function hasSession() {
-  return !!read(REFRESH);
+  return true;
 }
 
-export function saveTokens(tokens: Tokens) {
-  localStorage.setItem(ACCESS, tokens.accessToken);
-  localStorage.setItem(REFRESH, tokens.refreshToken);
-  localStorage.setItem(EXPIRES, String(Date.now() + tokens.expiresIn * 1000));
-}
-
-export function clearTokens() {
-  localStorage.removeItem(ACCESS);
-  localStorage.removeItem(REFRESH);
-  localStorage.removeItem(EXPIRES);
-}
+export function clearTokens() {}
 
 let refreshing: Promise<boolean> | null = null;
 
 function refreshTokens() {
   if (!refreshing) {
-    refreshing = (async () => {
-      const refreshToken = read(REFRESH);
-      if (!refreshToken) return false;
-      const res = await fetch(`${BASE}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
+    refreshing = fetch(`${BASE}/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null;
       });
-      if (!res.ok) {
-        clearTokens();
-        return false;
-      }
-      saveTokens(await res.json());
-      return true;
-    })().finally(() => {
-      refreshing = null;
-    });
   }
   return refreshing;
-}
-
-async function accessToken() {
-  const expiresAt = Number(read(EXPIRES) ?? 0);
-  if (read(REFRESH) && Date.now() > expiresAt - 60_000) await refreshTokens();
-  return read(ACCESS);
 }
 
 type Options = {
@@ -88,17 +52,16 @@ export function buildUrl(path: string, query?: Options["query"]) {
 }
 
 async function send(path: string, options: Options, retry: boolean): Promise<Response> {
-  const token = await accessToken();
   const isForm = options.body instanceof FormData;
   const res = await fetch(buildUrl(path, options.query), {
     method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
     },
+    credentials: "include",
     body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
   });
-  if (res.status === 401 && retry && read(REFRESH) && !path.startsWith("/auth/login")) {
+  if (res.status === 401 && retry && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
     if (await refreshTokens()) return send(path, options, false);
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) window.location.href = "/login";
   }

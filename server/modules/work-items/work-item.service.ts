@@ -19,6 +19,8 @@ import { WorkItemDependency } from "./work-item-dependency.model.js";
 import { WorkItemHistory } from "./work-item-history.model.js";
 import { WorkItem } from "./work-item.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
+import { Client } from "../clients/client.model.js";
+import { sendEmail } from "../notifications/notification.service.js";
 
 const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
   product: {
@@ -172,8 +174,12 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
   const hierarchy = await validateParent(project, data.type, data.parentId);
   await validateLinks(project, data);
   await validateCustomFields(user.orgId, project.type, data.customFields, "work_item");
-  if (data.clientId && !(project.clientId?.toString() === data.clientId.toString())) {
-    throw new HttpError(400, "The selected client must be assigned to the project");
+  if (data.clientId) {
+    const client = await Client.findOne({ _id: data.clientId, orgId: project.orgId, status: "active" }).select("_id").lean();
+    if (!client) throw new HttpError(400, "The selected client was not found or is inactive");
+    if (project.clientId && project.clientId.toString() !== data.clientId.toString()) {
+      throw new HttpError(400, "The selected client must match the project client");
+    }
   }
 
   if (!data.dueDate) throw new HttpError(400, "Due date is required for all work items");
@@ -188,6 +194,7 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
   const billingModel = project.serviceDetails?.billingModel;
   const item = await WorkItem.create({
     ...data,
+    clientId: data.clientId ?? project.clientId,
     key: await nextKey(project._id),
     orgId: user.orgId,
     projectId: project._id,
@@ -288,6 +295,13 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
     item.ancestorIds = hierarchy.ancestorIds as any;
     item.depth = hierarchy.depth;
   }
+  if (data.clientId !== undefined && data.clientId) {
+    const client = await Client.findOne({ _id: data.clientId, orgId: project.orgId, status: "active" }).select("_id").lean();
+    if (!client) throw new HttpError(400, "The selected client was not found or is inactive");
+    if (project.clientId && project.clientId.toString() !== data.clientId.toString()) {
+      throw new HttpError(400, "The selected client must match the project client");
+    }
+  }
   await validateLinks(project, data);
   if (data.customFields !== undefined) {
     if (user.isExternal) throw new HttpError(403, "Clients cannot edit custom fields");
@@ -357,6 +371,7 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
     .select("userId")
     .lean();
   const clientUsers = await User.find({ orgId: project.orgId, clientId, isExternal: true, status: "active" }).select("_id").lean();
+  const client = await Client.findOne({ _id: clientId, orgId: project.orgId }).select("email").lean();
 
   await notify({
     userIds: [...bindings.map((binding) => binding.userId), ...clientUsers.map((clientUser) => clientUser._id)],
@@ -369,6 +384,9 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
     projectId: project._id,
     skipUserId: user.id,
   });
+  if (client?.email && !clientUsers.length) {
+    await sendEmail(client.email, `${item.key} completed: ${item.title}`, `${item.key} in ${project.name} was marked as done.\n\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login`);
+  }
 }
 
 export async function notifyWatchers(user: AuthUser, item: any, project: any, title: string, type: string) {
