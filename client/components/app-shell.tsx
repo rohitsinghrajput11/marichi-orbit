@@ -4,24 +4,27 @@ import {
   Bell,
   BriefcaseBusiness,
   Building2,
-  ChartColumn,
-  CircleCheckBig,
+  CheckCircle2,
+  ChevronDown,
   Clock3,
   FolderKanban,
-  LayoutDashboard,
+  Home,
   LayoutTemplate,
   LogOut,
   Menu,
   Moon,
   PackageCheck,
+  Plus,
   ScrollText,
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Users,
   UsersRound,
   Wallet,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -35,60 +38,67 @@ import { LogoMark } from "./logo";
 import { CreateItemModal, ITEMS_CHANGED } from "./project/work-items-tab";
 import { cn } from "./ui";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; show?: (can: (p: string) => boolean, internal: boolean) => boolean };
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  badge?: number;
+  show?: (can: (p: string) => boolean, internal: boolean) => boolean;
+};
 
-const sections: { title: string; items: NavItem[] }[] = [
-  {
-    title: "Work",
-    items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/my-work", label: "My work", icon: CircleCheckBig },
-      { href: "/projects", label: "Projects", icon: FolderKanban },
-      { href: "/timesheets", label: "Timesheets", icon: Clock3, show: (_, internal) => internal },
-      { href: "/deliverables", label: "Deliverables", icon: PackageCheck },
-      { href: "/notifications", label: "Notifications", icon: Bell },
-    ],
-  },
-  {
-    title: "Organization",
-    items: [
-      { href: "/workspaces", label: "Workspaces", icon: BriefcaseBusiness, show: (_, internal) => internal },
-      { href: "/clients", label: "Clients", icon: Building2, show: (_, internal) => internal },
-      { href: "/templates", label: "Templates", icon: LayoutTemplate, show: (_, internal) => internal },
-      { href: "/people", label: "People", icon: Users, show: (can) => can("user.view") },
-      { href: "/teams", label: "Teams", icon: UsersRound, show: (can) => can("user.view") },
-    ],
-  },
-  {
-    title: "Insights",
-    items: [
-      { href: "/reports", label: "Reports", icon: ChartColumn, show: (_, internal) => internal },
-      { href: "/finance", label: "Finance", icon: Wallet, show: (can) => can("report.view.financial") || can("rate.view") },
-      { href: "/audit", label: "Audit log", icon: ScrollText, show: (can) => can("org.audit.view") },
-    ],
-  },
-  {
-    title: "Admin",
-    items: [
-      { href: "/admin/roles", label: "Roles & access", icon: ShieldCheck, show: (can) => can("role.view") },
-      { href: "/settings", label: "Settings", icon: Settings },
-    ],
-  },
+const PROJECT_DOT_COLORS = [
+  "bg-rose-500",
+  "bg-blue-500",
+  "bg-amber-500",
+  "bg-emerald-500",
+  "bg-purple-500",
+  "bg-teal-500",
+  "bg-indigo-500",
 ];
 
-type Branding = { organization: { name: string; logoUrl?: string } | null; client: { name: string } | null };
+function projectColor(id: string) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash << 5) - hash + id.charCodeAt(i);
+  }
+  return PROJECT_DOT_COLORS[Math.abs(hash) % PROJECT_DOT_COLORS.length];
+}
 
-function Avatar({ name, className }: { name: string; className?: string }) {
+type Branding = {
+  organization: { name: string; logoUrl?: string } | null;
+  client: { name: string } | null;
+};
+
+function UserAvatar({ name, className }: { name: string; className?: string }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join("");
-  return <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent/90 to-accent/60 text-[12px] font-semibold text-white", className)}>{initials || "?"}</span>;
+  return (
+    <span
+      className={cn(
+        "flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#f06a6a] to-[#ff9478] text-[11px] font-semibold text-white shadow-xs select-none",
+        className,
+      )}
+    >
+      {initials || "?"}
+    </span>
+  );
 }
 
-function UserMenu({ name, email, roles, onLogout }: { name: string; email: string; roles: string; onLogout: () => void }) {
+function UserMenu({
+  name,
+  email,
+  roles,
+  onLogout,
+}: {
+  name: string;
+  email: string;
+  roles: string;
+  onLogout: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { theme, toggle } = useTheme();
@@ -105,32 +115,40 @@ function UserMenu({ name, email, roles, onLogout }: { name: string; email: strin
     };
   }, [open]);
 
-  const itemClass = "flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-foreground/85 transition-colors hover:bg-surface-2 hover:text-foreground [&_svg]:size-4 [&_svg]:text-muted";
+  const itemClass =
+    "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted";
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen(!open)} className={cn("flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-surface-2", open && "bg-surface-2")}>
-        <Avatar name={name} />
+      <button
+        onClick={() => setOpen(!open)}
+        className={cn(
+          "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-white/10 dark:hover:bg-white/5",
+          open && "bg-white/10 dark:bg-white/5",
+        )}
+      >
+        <UserAvatar name={name} />
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate font-medium">{name}</span>
-          <span className="block truncate text-xs text-muted">{roles || email}</span>
+          <span className="block truncate text-xs font-medium text-white">{name}</span>
+          <span className="block truncate text-[11px] text-white/50">{roles || email}</span>
         </span>
+        <ChevronDown className="size-3.5 text-white/40" />
       </button>
       {open && (
         <div className="animate-dialog absolute bottom-full left-0 z-50 mb-2 w-full min-w-56 rounded-xl border border-border bg-surface p-1.5 shadow-pop">
-          <div className="px-2.5 pt-1.5 pb-2">
-            <div className="truncate font-medium">{name}</div>
-            <div className="truncate text-xs text-muted">{email}</div>
+          <div className="px-3 pt-2 pb-2">
+            <div className="truncate text-xs font-semibold text-foreground">{name}</div>
+            <div className="truncate text-[11px] text-muted">{email}</div>
           </div>
           <div className="my-1 h-px bg-border" />
           <Link href="/settings" onClick={() => setOpen(false)} className={itemClass}>
             <Settings /> Settings
           </Link>
           <button onClick={toggle} className={itemClass}>
-            {theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light mode" : "Dark mode"}
+            {theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light appearance" : "Dark appearance"}
           </button>
           <div className="my-1 h-px bg-border" />
-          <button onClick={onLogout} className={cn(itemClass, "text-danger hover:text-danger [&_svg]:text-danger")}>
+          <button onClick={onLogout} className={cn(itemClass, "text-danger hover:text-danger hover:bg-danger/10 [&_svg]:text-danger")}>
             <LogOut /> Log out
           </button>
         </div>
@@ -143,12 +161,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { me, loading, can, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const [menuPath, setMenuPath] = useState<string | null>(null);
-  const menuOpen = menuPath === pathname;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    setMobileMenuOpen(false);
+  }
   const [unread, setUnread] = useState(0);
   const [search, setSearch] = useState("");
   const [quickProject, setQuickProject] = useState<Project | null>(null);
+  const [projectsList, setProjectsList] = useState<Project[]>([]);
   const [brand, setBrand] = useState<Branding | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const { theme, toggle } = useTheme();
   const external = !!me?.user.isExternal;
@@ -176,6 +201,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [me]);
 
   useEffect(() => {
+    if (!me) return;
+    api<{ items: Project[] }>("/projects", { query: { limit: 6 } })
+      .then((res) => setProjectsList(res.items ?? []))
+      .catch(() => {});
+  }, [me, pathname]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
@@ -188,26 +220,54 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const currentProjectId = pathname.match(/^\/projects\/([a-f0-9]{24})/)?.[1];
+
+  const handleOpenCreateTask = () => {
+    setCreateMenuOpen(false);
+    const targetId = currentProjectId || projectsList[0]?._id;
+    if (targetId) {
+      api<Project>(`/projects/${targetId}`)
+        .then(setQuickProject)
+        .catch(() => router.push("/projects"));
+    } else {
+      router.push("/projects");
+    }
+  };
+
   useEffect(() => {
-    const projectId = pathname.match(/^\/projects\/([a-f0-9]{24})/)?.[1];
-    if (external || !projectId || quickProject) return;
+    if (external || !currentProjectId || quickProject) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "c" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
       e.preventDefault();
-      api<Project>(`/projects/${projectId}`)
+      api<Project>(`/projects/${currentProjectId}`)
         .then(setQuickProject)
         .catch(() => {});
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pathname, external, quickProject]);
+  }, [currentProjectId, external, quickProject]);
+
+  // Click outside create menu
+  useEffect(() => {
+    if (!createMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!createMenuRef.current?.contains(e.target as Node)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [createMenuOpen]);
 
   if (loading || !me) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <LogoMark className="size-9 animate-pulse" />
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3">
+          <LogoMark className="size-10 animate-pulse" />
+          <span className="text-xs font-medium text-muted">Loading workspace…</span>
+        </div>
       </div>
     );
   }
@@ -219,106 +279,277 @@ export function AppShell({ children }: { children: ReactNode }) {
     .filter((v, i, a) => a.indexOf(v) === i)
     .join(" · ");
 
+  const primaryNavItems: NavItem[] = [
+    { href: "/dashboard", label: "Home", icon: Home },
+    { href: "/my-work", label: "My tasks", icon: CheckCircle2 },
+    { href: "/notifications", label: "Inbox", icon: Bell, badge: unread },
+    { href: "/projects", label: "Projects", icon: FolderKanban },
+    { href: "/deliverables", label: "Deliverables", icon: PackageCheck },
+    { href: "/timesheets", label: "Timesheets", icon: Clock3, show: (_, int) => int },
+  ];
+
+  const adminNavItems: NavItem[] = [
+    { href: "/workspaces", label: "Workspaces", icon: BriefcaseBusiness, show: (_, int) => int },
+    { href: "/clients", label: "Clients", icon: Building2, show: (_, int) => int },
+    { href: "/templates", label: "Templates", icon: LayoutTemplate, show: (_, int) => int },
+    { href: "/people", label: "People", icon: Users, show: (c) => c("user.view") },
+    { href: "/teams", label: "Teams", icon: UsersRound, show: (c) => c("user.view") },
+    { href: "/reports", label: "Reports", icon: Sparkles, show: (_, int) => int },
+    { href: "/finance", label: "Finance", icon: Wallet, show: (c) => c("report.view.financial") || c("rate.view") },
+    { href: "/audit", label: "Audit log", icon: ScrollText, show: (c) => c("org.audit.view") },
+    { href: "/admin/roles", label: "Roles & permissions", icon: ShieldCheck, show: (c) => c("role.view") },
+  ];
+
+  const visibleAdminItems = adminNavItems.filter((i) => !i.show || i.show(can, internal));
+
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* Asana Iconic Dark Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[270px] shrink-0 flex-col border-r border-border bg-[#17232c] text-[#edf1ed] transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0",
-          menuOpen ? "translate-x-0 shadow-pop" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-40 flex w-[252px] shrink-0 flex-col bg-[#242528] text-[#f4f5f6] select-none transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 border-r border-[#313337]",
+          mobileMenuOpen ? "translate-x-0 shadow-pop" : "-translate-x-full",
         )}
       >
-        <Link href="/dashboard" className="flex h-[72px] shrink-0 items-center gap-3 border-b border-white/10 px-6" title={orgName}>
-          {brand?.organization?.logoUrl ? (
-            <span role="img" aria-label={`${orgName} logo`} className="size-7 shrink-0 rounded-lg bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${JSON.stringify(brand.organization.logoUrl)})` }} />
-          ) : (
-            <LogoMark />
-          )}
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[14px] font-semibold tracking-[-0.01em]">{orgName}</span>
-            <span className="block truncate text-[11.5px] text-white/50">{external && brand?.client ? `${brand.client.name} portal` : "Orbit workspace"}</span>
-          </span>
-        </Link>
+        {/* Workspace Brand / Header */}
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
+          <Link href="/dashboard" className="flex items-center gap-2.5 truncate" title={orgName}>
+            {brand?.organization?.logoUrl ? (
+              <span
+                role="img"
+                aria-label={`${orgName} logo`}
+                className="size-6 shrink-0 rounded-md bg-contain bg-center bg-no-repeat"
+                style={{ backgroundImage: `url(${JSON.stringify(brand.organization.logoUrl)})` }}
+              />
+            ) : (
+              <LogoMark className="size-6" />
+            )}
+            <div className="min-w-0">
+              <span className="block truncate text-[13.5px] font-semibold text-white tracking-tight">{orgName}</span>
+              <span className="block truncate text-[10.5px] text-white/50">{external && brand?.client ? `${brand.client.name} portal` : "Orbit"}</span>
+            </div>
+          </Link>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex size-7 items-center justify-center rounded text-white/60 hover:bg-white/10 hover:text-white md:hidden"
+            aria-label="Close navigation"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
 
-        <nav className="flex-1 space-y-7 overflow-y-auto px-4 pt-6 pb-4">
-          {sections.map((section) => {
-            const items = section.items.filter((i) => !i.show || i.show(can, internal));
-            if (!items.length) return null;
-            return (
-              <div key={section.title}>
-                <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">{section.title}</div>
-                <div className="space-y-px">
-                  {items.map((item) => {
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    const Icon = item.icon;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={cn(
-                          "group flex h-10 items-center gap-3 rounded-md px-3 transition-colors",
-                          active ? "bg-white/10 font-medium text-white shadow-xs" : "text-white/60 hover:bg-white/[0.07] hover:text-white",
-                        )}
-                      >
-                        <Icon className={cn("size-[17px] shrink-0", active ? "text-[#e47a4d]" : "text-white/45 group-hover:text-white/80")} strokeWidth={1.85} />
-                        <span className="truncate">{item.label}</span>
-                        {item.href === "/notifications" && unread > 0 && (
-                          <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold text-accent-foreground tabular-nums">{unread > 99 ? "99+" : unread}</span>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
+        {/* Asana Iconic "+ Create" Pill Button */}
+        {internal && (
+          <div className="relative px-3 pt-3.5 pb-1" ref={createMenuRef}>
+            <button
+              onClick={() => setCreateMenuOpen(!createMenuOpen)}
+              className="group flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-[13px] font-medium text-[#1e1f21] shadow-xs transition-all hover:bg-white/90 hover:shadow active:scale-[0.99]"
+            >
+              <span className="flex size-4.5 items-center justify-center rounded-full bg-[#f06a6a] text-white">
+                <Plus className="size-3.5 stroke-[2.5]" />
+              </span>
+              <span>Create</span>
+              <ChevronDown className="size-3 text-[#1e1f21]/60 transition-transform group-hover:text-[#1e1f21]" />
+            </button>
+
+            {createMenuOpen && (
+              <div className="animate-dialog absolute left-3 right-3 top-14 z-50 rounded-xl border border-border bg-surface p-1 shadow-pop text-foreground">
+                <button
+                  onClick={handleOpenCreateTask}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-surface-2 transition-colors"
+                >
+                  <CheckCircle2 className="size-4 text-[#f06a6a]" />
+                  <span>Task</span>
+                  <kbd className="ml-auto text-[10px] text-muted">C</kbd>
+                </button>
+                <Link
+                  href="/projects"
+                  onClick={() => setCreateMenuOpen(false)}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-surface-2 transition-colors"
+                >
+                  <FolderKanban className="size-4 text-blue-500" />
+                  <span>Project</span>
+                </Link>
               </div>
-            );
-          })}
+            )}
+          </div>
+        )}
+
+        {/* Navigation List */}
+        <nav className="flex-1 space-y-6 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
+          {/* Primary Asana links */}
+          <div className="space-y-0.5">
+            {primaryNavItems
+              .filter((i) => !i.show || i.show(can, internal))
+              .map((item) => {
+                const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "group flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-normal transition-colors",
+                      active
+                        ? "bg-white/15 font-medium text-white shadow-xs"
+                        : "text-white/70 hover:bg-white/[0.08] hover:text-white",
+                    )}
+                  >
+                    <Icon
+                      className={cn("size-4 shrink-0 transition-colors", active ? "text-[#f06a6a]" : "text-white/60 group-hover:text-white")}
+                      strokeWidth={1.9}
+                    />
+                    <span className="truncate">{item.label}</span>
+                    {typeof item.badge === "number" && item.badge > 0 && (
+                      <span className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f06a6a] px-1 text-[10px] font-bold text-white tabular-nums">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+          </div>
+
+          {/* Asana Projects Section with colored dots */}
+          {projectsList.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-medium text-white/50 uppercase tracking-wider">
+                <span>Projects</span>
+                <Link href="/projects" className="text-white/40 hover:text-white text-[11px] lowercase tracking-normal">
+                  view all
+                </Link>
+              </div>
+              <div className="space-y-0.5">
+                {projectsList.map((p) => {
+                  const active = pathname.startsWith(`/projects/${p._id}`);
+                  return (
+                    <Link
+                      key={p._id}
+                      href={`/projects/${p._id}`}
+                      className={cn(
+                        "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors",
+                        active ? "bg-white/15 font-medium text-white shadow-xs" : "text-white/70 hover:bg-white/[0.08] hover:text-white",
+                      )}
+                      title={p.name}
+                    >
+                      <span className={cn("size-2 rounded-full shrink-0", projectColor(p._id))} />
+                      <span className="truncate">{p.name}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Admin / Organization items */}
+          {visibleAdminItems.length > 0 && (
+            <div>
+              <div className="px-2.5 pb-1.5 text-[11px] font-medium text-white/50 uppercase tracking-wider">Workspace</div>
+              <div className="space-y-0.5">
+                {visibleAdminItems.map((item) => {
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={cn(
+                        "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors",
+                        active ? "bg-white/15 font-medium text-white" : "text-white/60 hover:bg-white/[0.08] hover:text-white",
+                      )}
+                    >
+                      <Icon className="size-3.5 shrink-0 text-white/50 group-hover:text-white" strokeWidth={1.8} />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </nav>
 
-        <div className="shrink-0 border-t border-white/10 p-4">
+        {/* Sidebar Footer / User Profile */}
+        <div className="shrink-0 border-t border-white/10 p-2.5">
           <UserMenu name={me.user.name} email={me.user.email} roles={roles} onLogout={logout} />
         </div>
       </aside>
 
-      {menuOpen && <div className="animate-overlay fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMenuPath(null)} />}
+      {/* Mobile Backdrop */}
+      {mobileMenuOpen && (
+        <div className="animate-overlay fixed inset-0 z-30 bg-black/40 backdrop-blur-xs md:hidden" onClick={() => setMobileMenuOpen(false)} />
+      )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md md:px-10">
-          <button className="-ml-1 flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-foreground md:hidden" onClick={() => setMenuPath(pathname)} aria-label="Open menu">
-            <Menu className="size-5" />
-          </button>
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        {/* Asana Top Bar */}
+        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-md md:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground md:hidden"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="size-4.5" />
+            </button>
+            <span className="hidden text-xs font-medium text-muted lg:inline">
+              {pathname === "/dashboard" ? "Home" : pathname.split("/")[1]?.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase())}
+            </span>
+          </div>
+
+          {/* Asana Global Search Pill */}
           <form
-            className="relative max-w-lg flex-1"
+            className="relative max-w-md flex-1"
             onSubmit={(e) => {
               e.preventDefault();
               if (search.trim().length >= 2) router.push(`/search?q=${encodeURIComponent(search.trim())}`);
             }}
           >
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted" />
             <input
               ref={searchRef}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search projects, tasks, files…"
-              className="h-10 w-full rounded-md border border-border bg-surface pr-12 pl-10 shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted/80 hover:border-border-strong focus:border-accent focus:ring-[3px] focus:ring-ring"
+              placeholder="Search tasks, projects, files…"
+              className="h-8.5 w-full rounded-full border border-border bg-surface-2/60 pr-10 pl-9 text-xs shadow-none outline-none transition-all placeholder:text-muted/70 hover:bg-surface-2 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-ring"
             />
-            <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] text-muted sm:block">/</kbd>
+            <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted sm:block">
+              /
+            </kbd>
           </form>
-          <div className="ml-auto flex items-center gap-1">
+
+          {/* Header Right Actions */}
+          <div className="flex items-center gap-1.5">
             {external && brand?.client && (
-              <span className="mr-2 hidden max-w-48 truncate rounded-md border border-border bg-surface px-2 py-1 text-xs text-muted sm:inline" title={`${brand.client.name} · client portal of ${brand.organization?.name ?? ""}`}>
+              <span className="mr-1 hidden max-w-44 truncate rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-muted sm:inline">
                 {brand.client.name}
               </span>
             )}
-            <button onClick={toggle} className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-foreground" title={theme === "dark" ? "Light mode" : "Dark mode"} aria-label="Toggle theme">
-              {theme === "dark" ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+            <button
+              onClick={toggle}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
+              title={theme === "dark" ? "Light appearance" : "Dark appearance"}
+              aria-label="Toggle appearance"
+            >
+              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
-            <Link href="/notifications" className="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-foreground" title="Notifications">
-              <Bell className="size-[18px]" />
-              {unread > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-accent ring-2 ring-background" />}
+            <Link
+              href="/notifications"
+              className="relative flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
+              title="Notifications"
+            >
+              <Bell className="size-4" />
+              {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[#f06a6a] ring-2 ring-surface" />}
             </Link>
+            <div className="ml-1 pl-1 border-l border-border hidden sm:flex items-center">
+              <UserAvatar name={me.user.name} className="size-7" />
+            </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-7 md:px-10 md:py-10">{children}</main>
+
+        {/* Page Content */}
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
       </div>
+
       {quickProject && (
         <CreateItemModal
           project={quickProject}

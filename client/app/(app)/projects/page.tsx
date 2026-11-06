@@ -1,16 +1,33 @@
 "use client";
 
+import { Calendar, FolderKanban, LayoutGrid, List, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, cn, formatDate } from "@/components/ui";
 import { CustomFieldInputs, HealthBadge } from "@/components/project/overview-tab";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BILLING_MODELS, HEALTH, PRIORITIES, PROJECT_STATUSES, type Client, type CustomFieldDef, type Project, type ProjectType, type RateCard, type Template, type User, type Workspace } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
 
-const LIMIT = 25;
+const LIMIT = 24;
+
+const PROJECT_TILE_COLORS = [
+  "from-rose-500 to-rose-600",
+  "from-blue-500 to-blue-600",
+  "from-amber-500 to-amber-600",
+  "from-emerald-500 to-emerald-600",
+  "from-purple-500 to-purple-600",
+  "from-teal-500 to-teal-600",
+  "from-indigo-500 to-indigo-600",
+];
+
+function projectGradient(id: string) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash << 5) - hash + id.charCodeAt(i);
+  return PROJECT_TILE_COLORS[Math.abs(hash) % PROJECT_TILE_COLORS.length];
+}
 
 function quarterOptions() {
   const year = new Date().getFullYear();
@@ -26,6 +43,7 @@ function currentQuarter() {
 
 export default function ProjectsPage() {
   const { me } = useAuth();
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
@@ -46,31 +64,111 @@ export default function ProjectsPage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         title="Projects"
-        description="Product and service projects you can access"
-        actions={!me?.user.isExternal && <Button onClick={() => setCreating(true)}>New project</Button>}
+        description="All product lines and client delivery projects you have access to."
+        actions={
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-lg border border-border bg-surface p-0.5 shadow-xs">
+              <button
+                onClick={() => setViewMode("grid")}
+                className={cn(
+                  "flex size-7.5 items-center justify-center rounded-md text-xs font-medium transition-colors",
+                  viewMode === "grid" ? "bg-surface-2 text-foreground font-semibold shadow-xs" : "text-muted hover:text-foreground",
+                )}
+                title="Grid view"
+                aria-label="Grid view"
+              >
+                <LayoutGrid className="size-4" />
+              </button>
+              <button
+                onClick={() => setViewMode("table")}
+                className={cn(
+                  "flex size-7.5 items-center justify-center rounded-md text-xs font-medium transition-colors",
+                  viewMode === "table" ? "bg-surface-2 text-foreground font-semibold shadow-xs" : "text-muted hover:text-foreground",
+                )}
+                title="List view"
+                aria-label="List view"
+              >
+                <List className="size-4" />
+              </button>
+            </div>
+            {!me?.user.isExternal && (
+              <Button onClick={() => setCreating(true)} variant="accent">
+                <Plus className="size-4 stroke-[2.5]" />
+                <span>New project</span>
+              </Button>
+            )}
+          </div>
+        }
       />
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <Input placeholder="Search by name…" value={search} onChange={filter(setSearch)} />
+      {/* Filter Bar */}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <Input placeholder="Search projects…" value={search} onChange={filter(setSearch)} />
         <Select value={type} onChange={filter(setType)} options={["product", "service"]} placeholder="All types" />
-        <Select value={status} onChange={filter(setStatus)} options={PROJECT_STATUSES} placeholder="All statuses (not archived)" />
+        <Select value={status} onChange={filter(setStatus)} options={PROJECT_STATUSES} placeholder="All statuses" />
         <Select value={health} onChange={filter(setHealth)} options={HEALTH} placeholder="Any health" />
         <Select value={workspaceId} onChange={filter(setWorkspaceId)} options={(workspaces.data ?? []).map((w) => ({ value: w._id, label: w.name }))} placeholder="All workspaces" />
       </div>
 
       <ErrorText error={error} />
+
       {loading && !data ? (
         <Spinner />
+      ) : data?.items.length === 0 ? (
+        <Card className="p-12 text-center">
+          <Empty text="No projects found matching these filters." />
+        </Card>
+      ) : viewMode === "grid" ? (
+        /* Asana Project Cards Grid */
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {data?.items.map((p) => (
+            <Link
+              key={p._id}
+              href={`/projects/${p._id}`}
+              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-5 shadow-xs transition-all hover:border-accent/60 hover:shadow-card"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className={cn("flex size-9 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs", projectGradient(p._id))}>
+                    <FolderKanban className="size-4.5" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {p.health?.status ? <HealthBadge status={p.health.status} /> : p.status ? <Badge>{p.status}</Badge> : null}
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <div className="font-mono text-[11px] text-muted">{p.code}</div>
+                  <h3 className="mt-0.5 truncate text-[14.5px] font-semibold text-foreground group-hover:text-accent transition-colors">
+                    {p.name}
+                  </h3>
+                  {p.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{p.description}</p>}
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between border-t border-border/80 pt-3 text-xs text-muted">
+                <span className="truncate max-w-[120px] font-medium">{workspaceName(p.workspaceId)}</span>
+                {p.dueDate && (
+                  <span className="flex items-center gap-1 tabular-nums">
+                    <Calendar className="size-3 text-muted/70" />
+                    {formatDate(p.dueDate)}
+                  </span>
+                )}
+              </div>
+            </Link>
+          ))}
+        </div>
       ) : (
+        /* Asana Project List / Table View */
         <Table head={["Code", "Name", "Type", "Workspace", "Status", "Health", "Due"]} empty={data?.items.length === 0}>
           {data?.items.map((p) => (
-            <tr key={p._id} className="hover:bg-surface-2/50">
+            <tr key={p._id} className="hover:bg-surface-2/50 transition-colors">
               <Td className="font-mono text-xs text-muted">{p.code}</Td>
               <Td>
-                <Link href={`/projects/${p._id}`} className="font-medium hover:text-accent">
+                <Link href={`/projects/${p._id}`} className="font-medium text-foreground hover:text-accent transition-colors">
                   {p.name}
                 </Link>
               </Td>
@@ -80,14 +178,14 @@ export default function ProjectsPage() {
               <Td className="text-muted">{workspaceName(p.workspaceId)}</Td>
               <Td>{p.status && <Badge>{p.status}</Badge>}</Td>
               <Td>{p.health?.status ? <HealthBadge status={p.health.status} /> : <span className="text-muted">—</span>}</Td>
-              <Td className="whitespace-nowrap">{formatDate(p.dueDate)}</Td>
+              <Td className="whitespace-nowrap tabular-nums">{formatDate(p.dueDate)}</Td>
             </tr>
           ))}
         </Table>
       )}
 
       {data && data.total > 0 && (
-        <div className="mt-3 flex items-center justify-between text-muted">
+        <div className="mt-4 flex items-center justify-between text-xs text-muted">
           <span>
             {data.total} project{data.total === 1 ? "" : "s"} · page {page} of {pages}
           </span>
@@ -184,9 +282,9 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
   const internalUsers = (users.data?.items ?? []).filter((u) => !u.isExternal);
 
   return (
-    <Modal open={open} onClose={onClose} title="New project" wide>
+    <Modal open={open} onClose={onClose} title="Create new project" wide>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-md bg-surface-2 p-1">
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-1">
           {(["product", "service"] as ProjectType[]).map((t) => (
             <button
               key={t}
@@ -196,31 +294,31 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
                 setForm({ ...form, templateId: "", rateCardId: "" });
                 setCustomFields({});
               }}
-              className={`cursor-pointer rounded px-3 py-1.5 font-medium capitalize ${type === t ? "bg-surface shadow-sm" : "text-muted"}`}
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-all ${type === t ? "bg-surface shadow-xs text-foreground" : "text-muted hover:text-foreground"}`}
             >
-              {t}
+              {t} project
             </button>
           ))}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name">
-            <Input value={form.name} onChange={set("name")} required autoFocus />
+          <Field label="Project name">
+            <Input value={form.name} onChange={set("name")} required autoFocus placeholder="e.g. Website Redesign" />
           </Field>
           <Field label="Workspace">
             <Select value={form.workspaceId} onChange={set("workspaceId")} required options={workspaces.filter((w) => w.status === "active").map((w) => ({ value: w._id, label: w.name }))} placeholder="Select workspace" />
           </Field>
           <Field label="Template (optional)">
-            <Select value={form.templateId} onChange={set("templateId")} options={(templates.data ?? []).map((t) => ({ value: t._id, label: t.name }))} placeholder="No template" />
+            <Select value={form.templateId} onChange={set("templateId")} options={(templates.data ?? []).map((t) => ({ value: t._id, label: t.name }))} placeholder="Blank project" />
           </Field>
           <Field label="Priority">
-            <Select value={form.priority} onChange={set("priority")} options={PRIORITIES} placeholder="Default" />
+            <Select value={form.priority} onChange={set("priority")} options={PRIORITIES} placeholder="Default priority" />
           </Field>
           <Field label="Project manager (optional)">
-            <Select value={form.projectManagerId} onChange={set("projectManagerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="None" />
+            <Select value={form.projectManagerId} onChange={set("projectManagerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="Assign project manager" />
           </Field>
           <Field label="Owner">
-            <Select value={form.ownerId} onChange={set("ownerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="Me" />
+            <Select value={form.ownerId} onChange={set("ownerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="Select owner" />
           </Field>
           <Field label={type === "service" ? "Start date" : "Start date (optional)"}>
             <Input type="date" value={form.startDate} onChange={set("startDate")} required={type === "service"} />
@@ -231,7 +329,7 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
         </div>
 
         {type === "service" ? (
-          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+          <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
             <Field label="Client">
               <Select value={form.clientId} onChange={set("clientId")} required options={(clients.data ?? []).map((c) => ({ value: c._id, label: c.name }))} placeholder="Select client" />
             </Field>
@@ -239,7 +337,7 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
               <Input value={form.sowId} onChange={set("sowId")} required />
             </Field>
             <Field label="Billing model">
-              <Select value={form.billingModel} onChange={set("billingModel")} required options={BILLING_MODELS} placeholder="Select model" />
+              <Select value={form.billingModel} onChange={set("billingModel")} required options={BILLING_MODELS} placeholder="Select billing model" />
             </Field>
             <Field label="Contract value">
               <Input type="number" min="0" step="0.01" value={form.contractValue} onChange={set("contractValue")} required />
@@ -260,7 +358,7 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
             )}
           </div>
         ) : (
-          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+          <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
             <Field label="Product line">
               <Input value={form.productLine} onChange={set("productLine")} required />
             </Field>
@@ -277,27 +375,27 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
         )}
 
         {(fieldDefs.data ?? []).length > 0 && (
-          <div className="border-t pt-4">
+          <div className="border-t border-border pt-4">
             <CustomFieldInputs defs={fieldDefs.data ?? []} values={customFields} onChange={setCustomFields} users={internalUsers} />
           </div>
         )}
 
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
           <input type="checkbox" checked={restricted} onChange={(e) => setRestricted(e.target.checked)} />
-          <span>Restricted project</span>
-          <span className="text-xs text-muted">Only explicitly added members can see it</span>
+          <span className="text-xs font-medium text-foreground">Restricted project</span>
+          <span className="text-xs text-muted">(Only explicitly added members can see it)</span>
         </label>
 
-        <Field label="Description">
-          <Textarea value={form.description} onChange={set("description")} />
+        <Field label="Description (optional)">
+          <Textarea value={form.description} onChange={set("description")} placeholder="Add project overview or goals…" />
         </Field>
 
         <ErrorText error={error} />
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy}>{busy ? "Creating…" : "Create project"}</Button>
+          <Button disabled={busy} variant="accent">{busy ? "Creating…" : "Create project"}</Button>
         </div>
       </form>
     </Modal>

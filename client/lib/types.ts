@@ -135,6 +135,7 @@ export type WorkItem = {
   status: string;
   priority?: string;
   projectId: string;
+  clientId?: string;
   parentId?: string | null;
   assigneeId?: Ref | string | null;
   reporterId?: string;
@@ -152,6 +153,8 @@ export type WorkItem = {
   visibility?: "internal" | "shared";
   severity?: string;
   blockedReason?: string;
+  blockedByUserId?: string;
+  blockedByEmail?: string;
   needsReassignment?: boolean;
   project?: string;
   projectCode?: string;

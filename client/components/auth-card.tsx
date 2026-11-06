@@ -1,47 +1,100 @@
-import { CircleCheck } from "lucide-react";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoMark } from "./logo";
 
-const points = ["Product and client delivery in one place", "Milestones, timesheets and budgets that stay in sync", "Client sign-off with a full audit trail"];
+const points = [
+  "Cross-functional projects and tasks in one place",
+  "Milestones, timesheets, and budgets that stay in sync",
+  "Effortless client reviews with full accountability",
+];
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-screen flex-1 bg-background lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
-      <div className="flex flex-col px-6 py-8 sm:px-16 lg:px-20">
+    <div className="grid min-h-screen flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      {/* Left Form Column */}
+      <div className="flex flex-col justify-between px-6 py-8 sm:px-14 lg:px-20">
         <div className="flex items-center gap-2.5">
-          <LogoMark />
-          <span className="text-[14.5px] font-semibold tracking-[-0.01em]">Marichi Orbit</span>
+          <LogoMark className="size-7" />
+          <span className="text-[15px] font-semibold tracking-tight text-foreground">Marichi Orbit</span>
         </div>
-        <div className="flex flex-1 items-center justify-center py-12">
-          <div className="w-full max-w-[380px]">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Marichi Labs / Orbit</p>
-            <h1 className="text-[32px] font-semibold tracking-[-0.045em]">{title}</h1>
-            {subtitle && <p className="mt-2 leading-relaxed text-muted">{subtitle}</p>}
+
+        <div className="my-auto flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-[390px]">
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+              <Sparkles className="size-3" />
+              <span>Workspace Portal</span>
+            </div>
+            <h1 className="text-[28px] font-bold tracking-tight text-foreground">{title}</h1>
+            {subtitle && <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>}
             <div className="mt-8">{children}</div>
           </div>
         </div>
-        <p className="text-xs text-muted">Marichi Labs · Orbit</p>
+
+        <div className="text-xs text-muted">
+          <span>&copy; {new Date().getFullYear()} Marichi Orbit · Built for high-velocity teams</span>
+        </div>
       </div>
 
-      <div className="relative hidden overflow-hidden bg-[#17232c] lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_60%_at_75%_18%,rgba(228,122,77,0.32),transparent_60%),linear-gradient(145deg,#17232c_10%,#243946_100%)]" />
-        <div className="absolute inset-0 opacity-[0.09] [background-image:linear-gradient(rgba(255,255,255,0.6)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.6)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
-        <svg viewBox="0 0 600 600" className="absolute -top-24 -right-24 size-[640px] text-white/15" fill="none" aria-hidden>
-          <ellipse cx="300" cy="300" rx="270" ry="110" transform="rotate(-28 300 300)" stroke="currentColor" strokeWidth="1.2" />
-          <ellipse cx="300" cy="300" rx="200" ry="80" transform="rotate(-28 300 300)" stroke="currentColor" strokeWidth="1" />
-          <circle cx="300" cy="300" r="56" fill="#e8590c" fillOpacity="0.9" />
-          <circle cx="300" cy="300" r="90" fill="#e8590c" fillOpacity="0.12" />
-          <circle cx="505" cy="176" r="10" fill="white" fillOpacity="0.85" />
-          <circle cx="146" cy="372" r="6" fill="white" fillOpacity="0.5" />
-        </svg>
-        <div className="relative flex h-full flex-col justify-end p-14 text-white">
-          <p className="max-w-md text-[42px] leading-[1.04] font-semibold tracking-[-0.055em]">Make the work visible.</p>
-          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">A calmer command center for teams that take delivery seriously.</p>
-          <ul className="mt-8 space-y-3 text-[14px] text-white/75">
+      {/* Right Hero Column - Asana Vibe */}
+      <div className="relative hidden overflow-hidden bg-gradient-to-br from-[#1e1f21] via-[#24262b] to-[#1a1b1e] lg:flex flex-col justify-between p-14 text-white">
+        {/* Subtle background glow */}
+        <div className="pointer-events-none absolute -top-24 -right-24 size-[520px] rounded-full bg-[#f06a6a]/20 blur-[120px]" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 size-[480px] rounded-full bg-[#2d62ed]/20 blur-[120px]" />
+
+        {/* Decorative Floating Card UI Mockup */}
+        <div className="relative z-10 my-auto flex flex-col items-center">
+          <div className="w-full max-w-md space-y-3.5 rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="size-3 rounded-full bg-[#f06a6a]" />
+                <span className="text-xs font-semibold tracking-wide text-white/90">Q4 Product Launch</span>
+              </div>
+              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-400">On Track</span>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex size-4 items-center justify-center rounded-full bg-emerald-500 text-white">
+                    <CheckCircle2 className="size-3 stroke-[3]" />
+                  </span>
+                  <span className="text-white/80 line-through">Brand design system updates</span>
+                </div>
+                <span className="text-[10.5px] text-white/40">Today</span>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="size-4 rounded-full border border-white/30" />
+                  <span className="text-white">Customer acceptance sign-off</span>
+                </div>
+                <span className="rounded-full bg-[#f06a6a]/20 px-1.5 py-0.5 text-[10px] text-[#ff8e8e]">Priority</span>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="size-4 rounded-full border border-white/30" />
+                  <span className="text-white">Deliverable milestone verification</span>
+                </div>
+                <span className="text-[10.5px] text-white/40">Nov 12</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Hero Copy */}
+        <div className="relative z-10 mt-6">
+          <p className="text-[34px] font-bold leading-tight tracking-tight text-white">
+            Where teams collaborate, deliver, and celebrate.
+          </p>
+          <p className="mt-3 text-sm text-white/70 max-w-md">
+            Keep projects on schedule, team members aligned, and stakeholders informed with zero friction.
+          </p>
+          <ul className="mt-6 space-y-2.5 text-xs text-white/85">
             {points.map((p) => (
-              <li key={p} className="flex items-center gap-3">
-                <CircleCheck className="size-[18px] text-[#ff8a4c]" strokeWidth={1.75} />
-                {p}
+              <li key={p} className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-4 text-[#f06a6a]" strokeWidth={2.2} />
+                <span>{p}</span>
               </li>
             ))}
           </ul>

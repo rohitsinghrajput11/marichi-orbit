@@ -19,7 +19,7 @@ export function ProgressBar({ percent, className }: { percent: number; className
   const value = Math.max(0, Math.min(100, percent));
   return (
     <div className={`h-2 w-full overflow-hidden rounded-full bg-surface-2 ${className ?? ""}`}>
-      <div className={`h-full rounded-full ${value === 100 ? "bg-success" : "bg-accent"}`} style={{ width: `${value}%` }} />
+      <div className={`h-full rounded-full transition-all duration-300 ${value === 100 ? "bg-emerald-500" : "bg-accent"}`} style={{ width: `${value}%` }} />
     </div>
   );
 }

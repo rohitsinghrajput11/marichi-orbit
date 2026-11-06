@@ -36,7 +36,7 @@ export function AcceptInvitationForm() {
     return (
       <AuthCard title="You're all set" subtitle={`Your account ${result.email} is active.`}>
         {result.mfaSetupRequired && (
-          <p className="mb-4 rounded-md bg-warning/10 px-3 py-2 text-warning">You'll be asked to set up an authenticator app when you sign in.</p>
+          <p className="mb-4 rounded-md bg-warning/10 px-3 py-2 text-warning">You&apos;ll be asked to set up an authenticator app when you sign in.</p>
         )}
         <Link href="/login" className="block">
           <Button className="w-full">Sign in</Button>

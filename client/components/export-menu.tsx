@@ -41,9 +41,9 @@ export function ExportMenu({ path, fileName, query, label = "Export", size = "md
         <ChevronDown className="text-muted" />
       </Button>
       {open && (
-        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-40 overflow-hidden rounded-md border bg-surface py-1 shadow-lg">
+        <div role="menu" className="animate-dialog absolute top-full right-0 z-30 mt-1.5 w-40 overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-pop">
           {FORMATS.map((f) => (
-            <button key={f.value} role="menuitem" className="block w-full cursor-pointer px-3 py-1.5 text-left text-sm hover:bg-surface-2" onClick={() => run(f.value)}>
+            <button key={f.value} role="menuitem" className="block w-full cursor-pointer rounded-lg px-3 py-1.5 text-left text-xs font-medium text-foreground hover:bg-surface-2 transition-colors" onClick={() => run(f.value)}>
               {f.label}
             </button>
           ))}

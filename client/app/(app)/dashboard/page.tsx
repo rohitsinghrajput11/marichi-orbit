@@ -1,9 +1,21 @@
 "use client";
 
-import { CalendarClock, CircleAlert, Clock3, FolderKanban, ListTodo, OctagonPause, ReceiptText, Timer } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Edit3,
+  FolderKanban,
+  ListTodo,
+  OctagonPause,
+  ReceiptText,
+  Sparkles,
+  Timer,
+} from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { Badge, Card, Empty, ErrorText, PageHeader, Spinner, Stat, cn, formatDate, formatMoney, labelize } from "@/components/ui";
+import { useState, type ReactNode } from "react";
+import { Badge, Card, Empty, ErrorText, Spinner, Stat, TaskCheckbox, cn, formatDate, formatMoney, labelize } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/use-api";
 import type { Progress, Ref } from "@/lib/types";
@@ -11,7 +23,18 @@ import { refName } from "@/lib/types";
 
 type ProjectRow = { _id: string; code: string; name: string; status?: string; health?: string; progress: Progress };
 
-type ItemRow = { _id: string; key: string; title: string; status?: string; dueDate?: string; project?: string; projectCode?: string; overdue?: boolean; blockedReason?: string; assigneeId?: Ref | null };
+type ItemRow = {
+  _id: string;
+  key: string;
+  title: string;
+  status?: string;
+  dueDate?: string;
+  project?: string;
+  projectCode?: string;
+  overdue?: boolean;
+  blockedReason?: string;
+  assigneeId?: Ref | null;
+};
 
 type Dashboard = {
   myWork: { open: number; overdue: number; dueThisWeek: number };
@@ -41,27 +64,40 @@ function greeting() {
   return "Good evening";
 }
 
+function formattedToday() {
+  return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+}
+
 function ProgressBar({ percent }: { percent: number }) {
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-      <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+      <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
     </div>
   );
 }
 
+const PROJECT_DOTS = ["bg-rose-500", "bg-blue-500", "bg-amber-500", "bg-emerald-500", "bg-purple-500", "bg-teal-500"];
+
 function ProjectList({ title, projects }: { title: string; projects: ProjectRow[] }) {
   return (
-    <Card>
-      <div className="border-b px-4 py-3 font-medium">{title}</div>
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-surface-2/30">
+        <div className="flex items-center gap-2">
+          <FolderKanban className="size-4 text-accent" />
+          <span className="font-semibold text-xs tracking-tight uppercase text-muted">{title}</span>
+        </div>
+        <span className="text-xs text-muted tabular-nums">{projects.length} total</span>
+      </div>
       {projects.length === 0 ? (
-        <Empty text="No projects" />
+        <Empty text="No projects found." />
       ) : (
-        <div className="divide-y">
-          {projects.map((p) => (
-            <Link key={p._id} href={`/projects/${p._id}`} className="block px-4 py-3 hover:bg-surface-2/60">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="font-mono text-xs text-muted">{p.code}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+        <div className="divide-y divide-border">
+          {projects.map((p, idx) => (
+            <Link key={p._id} href={`/projects/${p._id}`} className="group block px-4 py-3 transition-colors hover:bg-surface-2/60">
+              <div className="mb-2 flex items-center gap-2.5">
+                <span className={cn("size-2 rounded-full shrink-0", PROJECT_DOTS[idx % PROJECT_DOTS.length])} />
+                <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground group-hover:text-accent transition-colors">{p.name}</span>
+                <span className="font-mono text-[11px] text-muted">{p.code}</span>
                 {p.health && <Badge tone={healthTone[p.health]}>{p.health}</Badge>}
                 {!p.health && p.status && <Badge>{p.status}</Badge>}
               </div>
@@ -69,12 +105,12 @@ function ProjectList({ title, projects }: { title: string; projects: ProjectRow[
                 <ProgressBar percent={p.progress.percent} />
                 <span className="w-10 text-right text-xs tabular-nums text-muted">{p.progress.percent}%</span>
               </div>
-              <div className="mt-1 flex gap-3 text-xs text-muted">
+              <div className="mt-1.5 flex gap-3 text-xs text-muted">
                 <span>
-                  {p.progress.done}/{p.progress.total} done
+                  {p.progress.done}/{p.progress.total} completed
                 </span>
-                {p.progress.overdue > 0 && <span className="text-danger">{p.progress.overdue} overdue</span>}
-                {p.progress.blocked > 0 && <span className="text-warning">{p.progress.blocked} blocked</span>}
+                {p.progress.overdue > 0 && <span className="font-medium text-danger">{p.progress.overdue} overdue</span>}
+                {p.progress.blocked > 0 && <span className="font-medium text-warning">{p.progress.blocked} blocked</span>}
               </div>
             </Link>
           ))}
@@ -87,19 +123,19 @@ function ProjectList({ title, projects }: { title: string; projects: ProjectRow[
 function BarList({ title, counts, tones }: { title: string; counts: Record<string, number>; tones?: Record<string, string> }) {
   const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map((e) => e[1]));
-  const color: Record<string, string> = { green: "bg-success", amber: "bg-warning", red: "bg-danger" };
+  const color: Record<string, string> = { green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-rose-500" };
   return (
     <div>
-      <div className="mb-2 text-xs font-medium text-muted">{title}</div>
+      <div className="mb-2 text-xs font-semibold text-muted uppercase tracking-wider">{title}</div>
       {entries.length === 0 && <div className="text-xs text-muted">—</div>}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {entries.map(([key, value]) => (
-          <div key={key} className="flex items-center gap-2 text-xs">
-            <span className="w-20 shrink-0 truncate">{labelize(key)}</span>
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-              <div className={cn("h-full rounded-full", color[tones?.[key] ?? ""] ?? "bg-foreground/75")} style={{ width: `${(value / max) * 100}%` }} />
+          <div key={key} className="flex items-center gap-2.5 text-xs">
+            <span className="w-24 shrink-0 truncate text-foreground/80">{labelize(key)}</span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+              <div className={cn("h-full rounded-full transition-all", color[tones?.[key] ?? ""] ?? "bg-foreground/70")} style={{ width: `${(value / max) * 100}%` }} />
             </div>
-            <span className="w-6 text-right tabular-nums">{value}</span>
+            <span className="w-6 text-right tabular-nums text-muted font-medium">{value}</span>
           </div>
         ))}
       </div>
@@ -109,35 +145,60 @@ function BarList({ title, counts, tones }: { title: string; counts: Record<strin
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-3.5">
       <div>
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
-        {description && <p className="mt-0.5 text-[12.5px] text-muted">{description}</p>}
+        <h2 className="text-[16px] font-semibold tracking-tight text-foreground">{title}</h2>
+        {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
       </div>
       {children}
     </section>
   );
 }
 
-function ItemList({ title, items, empty, detail, action }: { title: string; items: ItemRow[]; empty: string; detail?: (item: ItemRow) => ReactNode; action?: ReactNode }) {
+function ItemList({
+  title,
+  items,
+  empty,
+  detail,
+  action,
+}: {
+  title: string;
+  items: ItemRow[];
+  empty: string;
+  detail?: (item: ItemRow) => ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <Card>
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <span className="font-medium">{title}</span>
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-surface-2/30">
+        <span className="text-xs font-semibold uppercase tracking-tight text-muted">{title}</span>
         {action}
       </div>
       {items.length === 0 ? (
         <Empty text={empty} />
       ) : (
-        <div className="divide-y">
+        <div className="divide-y divide-border">
           {items.map((w) => (
-            <Link key={w._id} href={`/work-items/${w._id}`} className={cn("flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/60", w.overdue && "bg-danger/5")}>
-              <span className="w-24 shrink-0 font-mono text-xs text-muted">{w.key}</span>
-              <span className="min-w-0 flex-1 truncate">{w.title}</span>
+            <div
+              key={w._id}
+              className={cn(
+                "group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2/60",
+                w.overdue && "bg-danger/[0.04]",
+              )}
+            >
+              <TaskCheckbox checked={w.status === "done" || w.status === "completed"} disabled={true} />
+              <Link href={`/work-items/${w._id}`} className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground group-hover:text-accent transition-colors">
+                {w.title}
+              </Link>
+              <span className="hidden font-mono text-[11px] text-muted sm:inline">{w.key}</span>
               {detail?.(w)}
               {w.status && <Badge>{w.status}</Badge>}
-              {"dueDate" in w && <span className={cn("w-24 text-right text-xs", w.overdue ? "font-medium text-danger" : "text-muted")}>{w.dueDate ? formatDate(w.dueDate) : "No due date"}</span>}
-            </Link>
+              {"dueDate" in w && (
+                <span className={cn("w-24 text-right text-xs tabular-nums", w.overdue ? "font-semibold text-danger" : "text-muted")}>
+                  {w.dueDate ? formatDate(w.dueDate) : "No due date"}
+                </span>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -159,20 +220,61 @@ function BurnBar({ percent }: { percent?: number | null }) {
 
 function BudgetAlerts({ alerts }: { alerts: NonNullable<Dashboard["budgetAlerts"]> }) {
   return (
-    <Card>
-      <div className="border-b px-4 py-3 font-medium">Budget alerts</div>
+    <Card className="overflow-hidden">
+      <div className="border-b border-border/80 px-4 py-3 bg-surface-2/30 text-xs font-semibold uppercase tracking-tight text-muted">
+        Budget alerts
+      </div>
       {alerts.length === 0 ? (
         <Empty text="No budget alerts" />
       ) : (
-        <div className="divide-y">
+        <div className="divide-y divide-border">
           {alerts.map((a) => (
-            <Link key={a._id} href={`/projects/${a._id}`} className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-2/60">
+            <Link key={a._id} href={`/projects/${a._id}`} className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-2/60 transition-colors">
               <span className="font-mono text-xs">{a.code}</span>
               <Badge tone={a.highestThreshold >= 100 ? "red" : "amber"}>{`${a.highestThreshold}% of budget`}</Badge>
             </Link>
           ))}
         </div>
       )}
+    </Card>
+  );
+}
+
+// Asana Iconic Private Notepad Widget
+function PrivateNotepad() {
+  const [note, setNote] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return localStorage.getItem("orbit.private_notepad") || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const handleChange = (val: string) => {
+    setNote(val);
+    try {
+      localStorage.setItem("orbit.private_notepad", val);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <Card className="flex flex-col p-4 shadow-xs">
+      <div className="mb-2 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Edit3 className="size-4 text-accent" />
+          <span className="text-xs font-semibold uppercase tracking-tight text-muted">Private notepad</span>
+        </div>
+        <span className="text-[11px] text-muted">Only visible to you</span>
+      </div>
+      <textarea
+        value={note}
+        onChange={(e) => handleChange(e.target.value)}
+        placeholder="Jot down quick ideas, daily checklist, or personal notes here…"
+        className="h-28 w-full resize-none rounded-lg border border-border/60 bg-surface-2/40 p-2.5 text-xs text-foreground outline-none transition-all placeholder:text-muted/60 focus:border-accent focus:bg-surface focus:ring-1 focus:ring-ring"
+      />
     </Card>
   );
 }
@@ -196,7 +298,7 @@ export default function DashboardPage() {
       key: "client",
       primary: true,
       node: (
-        <Section title="Your projects" description="Progress on the work being delivered for you.">
+        <Section title="Your projects" description="Progress on the deliverables being built for you.">
           <div className="grid gap-6 lg:grid-cols-2">
             <ProjectList title="Projects" projects={data.projects ?? []} />
             <ItemList title="Deliverables awaiting your acceptance" items={data.awaitingAcceptance ?? []} empty="Nothing is waiting for your review." detail={(d) => muted(d.projectCode)} />
@@ -222,9 +324,9 @@ export default function DashboardPage() {
           )}
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="p-4">
-              <div className="mb-4 flex items-baseline justify-between">
-                <span className="font-medium">Portfolio</span>
-                <span className="text-xs text-muted">{data.portfolio.total} projects</span>
+              <div className="mb-4 flex items-baseline justify-between border-b border-border/70 pb-2">
+                <span className="font-semibold text-xs uppercase tracking-tight text-muted">Portfolio Breakdown</span>
+                <span className="text-xs font-medium text-foreground">{data.portfolio.total} projects</span>
               </div>
               <div className="space-y-5">
                 <BarList title="By status" counts={data.portfolio.byStatus} />
@@ -232,26 +334,26 @@ export default function DashboardPage() {
                 <BarList title="By type" counts={data.portfolio.byType} />
               </div>
             </Card>
-            <Card className="lg:col-span-2">
-              <div className="flex items-center justify-between border-b px-4 py-3">
-                <span className="font-medium">At-risk projects</span>
-                <Link href="/reports" className="text-xs text-accent hover:underline">
+            <Card className="lg:col-span-2 overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-surface-2/30">
+                <span className="text-xs font-semibold uppercase tracking-tight text-muted">At-risk projects</span>
+                <Link href="/reports" className="text-xs font-medium text-accent hover:underline">
                   Portfolio report
                 </Link>
               </div>
               {atRisk.length === 0 ? (
-                <Empty text="Every project is on track." />
+                <Empty text="Every project is on track. Good job!" />
               ) : (
-                <div className="divide-y">
+                <div className="divide-y divide-border">
                   {atRisk.map((p) => (
-                    <Link key={p._id} href={`/projects/${p._id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/60">
+                    <Link key={p._id} href={`/projects/${p._id}`} className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2/60">
                       <span className="w-20 shrink-0 font-mono text-xs text-muted">{p.code}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{p.name}</span>
+                        <span className="block truncate font-medium text-[13px] text-foreground group-hover:text-accent transition-colors">{p.name}</span>
                         {p.reason && <span className="block truncate text-xs text-muted">{p.reason}</span>}
                       </span>
                       <Badge tone={healthTone[p.health]}>{p.health}</Badge>
-                      <span className="w-24 text-right text-xs text-muted">{formatDate(p.dueDate)}</span>
+                      <span className="w-24 text-right text-xs text-muted tabular-nums">{formatDate(p.dueDate)}</span>
                     </Link>
                   ))}
                 </div>
@@ -285,10 +387,10 @@ export default function DashboardPage() {
               {data.budgetAlerts && <BudgetAlerts alerts={data.budgetAlerts} />}
               {data.pendingTimesheetApprovals !== undefined && (
                 <Card className="p-4">
-                  <div className="font-medium">Time approvals</div>
-                  <p className="mt-1 text-xs text-muted">{data.pendingTimesheetApprovals} timesheet{data.pendingTimesheetApprovals === 1 ? "" : "s"} waiting for you.</p>
-                  <Link href="/timesheets" className="mt-2 inline-block text-xs text-accent hover:underline">
-                    Review timesheets
+                  <div className="font-semibold text-sm">Time approvals</div>
+                  <p className="mt-1 text-xs text-muted">{data.pendingTimesheetApprovals} timesheet{data.pendingTimesheetApprovals === 1 ? "" : "s"} waiting for your review.</p>
+                  <Link href="/timesheets" className="mt-3 inline-block text-xs font-medium text-accent hover:underline">
+                    Review timesheets &rarr;
                   </Link>
                 </Card>
               )}
@@ -304,23 +406,25 @@ export default function DashboardPage() {
       key: "finance",
       primary: hasRole("FN"),
       node: (
-        <Section title="Finance" description="Budget burn, billing readiness and timesheet corrections.">
+        <Section title="Finance" description="Budget burn, billing readiness, and timesheet health.">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Invoice-ready hours" icon={ReceiptText} value={data.invoiceReadyHours ?? 0} sub="Approved billable, this month" />
             <Stat label="Milestones ready to bill" value={data.billingMilestonesReady ?? 0} />
             {data.pendingTimesheetUnlocks !== undefined && <Stat label="Unlocked timesheets" value={data.pendingTimesheetUnlocks} sub="Awaiting resubmission" />}
             <Stat label="Service projects" value={data.budgetBurn.length} />
           </div>
-          <Card>
-            <div className="border-b px-4 py-3 font-medium">Budget burn by service project</div>
+          <Card className="overflow-hidden">
+            <div className="border-b border-border/80 px-4 py-3 bg-surface-2/30 text-xs font-semibold uppercase tracking-tight text-muted">
+              Budget burn by service project
+            </div>
             {data.budgetBurn.length === 0 ? (
               <Empty text="No service projects" />
             ) : (
-              <div className="divide-y">
+              <div className="divide-y divide-border">
                 {data.budgetBurn.map((p) => (
-                  <Link key={p._id} href={`/projects/${p._id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 hover:bg-surface-2/60">
+                  <Link key={p._id} href={`/projects/${p._id}`} className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-surface-2/60">
                     <span className="w-20 shrink-0 font-mono text-xs text-muted">{p.code}</span>
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground group-hover:text-accent transition-colors">{p.name}</span>
                     <span className="flex items-center gap-2 text-xs text-muted">
                       Hours <BurnBar percent={p.hoursBurnPercent} />
                     </span>
@@ -344,7 +448,7 @@ export default function DashboardPage() {
       key: "member",
       primary: !sections.some((x) => x.primary),
       node: (
-        <Section title="My work" description="Your assignments and time this week.">
+        <Section title="My work" description="Your assignments and tracked time this week.">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Open work items" icon={ListTodo} value={data.myWork.open} />
             <Stat label="Overdue" icon={CircleAlert} value={<span className={data.myWork.overdue ? "text-danger" : ""}>{data.myWork.overdue}</span>} />
@@ -356,17 +460,24 @@ export default function DashboardPage() {
               sub={time ? [`${time.billable}h billable`, ...Object.entries(time.byStatus).map(([k, v]) => `${v}h ${labelize(k).toLowerCase()}`)].join(" · ") : undefined}
             />
           </div>
-          <ItemList
-            title="Due soon"
-            items={data.member.dueSoon}
-            empty="Nothing due in the next 7 days. Enjoy the calm."
-            detail={(w) => muted(w.project)}
-            action={
-              <Link href="/my-work" className="text-xs text-accent hover:underline">
-                View all
-              </Link>
-            }
-          />
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <ItemList
+                title="Due soon"
+                items={data.member.dueSoon}
+                empty="Nothing due in the next 7 days. Enjoy the calm."
+                detail={(w) => muted(w.project)}
+                action={
+                  <Link href="/my-work" className="text-xs font-medium text-accent hover:underline">
+                    View all tasks &rarr;
+                  </Link>
+                }
+              />
+            </div>
+            <div>
+              <PrivateNotepad />
+            </div>
+          </div>
         </Section>
       ),
     });
@@ -376,22 +487,42 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={`${greeting()}, ${me?.user.name.split(" ")[0] ?? ""}`} description="Here is what is happening across your work today." />
+      {/* Asana Home Greeting Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wider text-muted">{formattedToday()}</div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+            {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}!
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/my-work"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-xs hover:bg-surface-2 transition-colors"
+          >
+            <CheckCircle2 className="size-3.5 text-accent" />
+            <span>Go to My tasks</span>
+          </Link>
+        </div>
+      </div>
 
       {noProjects && !client && (
         <Card className="p-6">
-          <h2 className="text-lg font-semibold">Get started with Marichi Orbit</h2>
-          <p className="mt-1 text-muted">Set up your organization in a few steps.</p>
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-5 text-accent" />
+            <h2 className="text-base font-semibold">Welcome to your new workspace</h2>
+          </div>
+          <p className="mt-1 text-xs text-muted">Get started by configuring your team in a few simple steps.</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { href: "/workspaces", step: "1", title: "Create a workspace", text: "Group projects by business unit or product line." },
-              { href: "/clients", step: "2", title: "Add clients", text: "Track who you deliver service projects for." },
-              { href: "/projects", step: "3", title: "Start a project", text: "Plan milestones and work items." },
-              { href: "/people", step: "4", title: "Invite people", text: "Bring your team and clients on board." },
+              { href: "/workspaces", step: "1", title: "Create workspace", text: "Group projects by business unit or team." },
+              { href: "/clients", step: "2", title: "Add clients", text: "Track external partners and customers." },
+              { href: "/projects", step: "3", title: "Start a project", text: "Plan milestones, tasks, and roadmaps." },
+              { href: "/people", step: "4", title: "Invite team", text: "Bring collaborators and clients on board." },
             ].map((s) => (
-              <Link key={s.href} href={s.href} className="rounded-lg border p-4 hover:border-accent/50 hover:bg-surface-2/60">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent">{s.step}</span>
-                <div className="mt-2 font-medium">{s.title}</div>
+              <Link key={s.href} href={s.href} className="group rounded-xl border border-border p-4 transition-all hover:border-accent hover:shadow-xs">
+                <span className="flex size-6 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">{s.step}</span>
+                <div className="mt-2 font-semibold text-[13px] text-foreground group-hover:text-accent transition-colors">{s.title}</div>
                 <div className="mt-0.5 text-xs text-muted">{s.text}</div>
               </Link>
             ))}

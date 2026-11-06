@@ -28,7 +28,7 @@ export default function NotificationsPage() {
   const markRead = (n: Notification) => {
     if (n.isRead || !data) return;
     setData({ ...data, items: data.items.map((i) => (i._id === n._id ? { ...i, isRead: true } : i)), unread: Math.max(0, (data.unread ?? 1) - 1) });
-    api(`/notifications/${n._id}/read`, { method: "POST" }).catch(() => {});
+    api(`/notifications/${n._id}/read`, { method: "POST" }).catch(() => { });
   };
 
   const markAll = () =>
@@ -38,13 +38,13 @@ export default function NotificationsPage() {
     });
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
-        title="Notifications"
-        description={data?.unread !== undefined ? `${data.unread} unread` : undefined}
+        title="Inbox"
+        description={data?.unread !== undefined ? `${data.unread} unread updates waiting for your review` : undefined}
         actions={
-          <>
-            <label className="flex items-center gap-2 px-2">
+          <div className="flex items-center gap-2">
+            <label className="flex cursor-pointer select-none items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-surface-2 transition-colors">
               <input
                 type="checkbox"
                 checked={unread}
@@ -52,41 +52,42 @@ export default function NotificationsPage() {
                   setUnread(e.target.checked);
                   setPage(1);
                 }}
+                className="rounded"
               />
-              Unread only
+              <span>Unread only</span>
             </label>
-            <Button variant="secondary" onClick={markAll} disabled={action.busy || data?.unread === 0}>
-              Mark all read
+            <Button variant="secondary" size="sm" onClick={markAll} disabled={action.busy || data?.unread === 0}>
+              Mark all as read
             </Button>
-          </>
+          </div>
         }
       />
       <ErrorText error={error ?? action.error} />
       {loading && !data ? (
         <Spinner />
       ) : !data?.items.length ? (
-        <Card>
-          <Empty text={unread ? "You're all caught up" : "No notifications yet"} />
+        <Card className="p-12 text-center">
+          <Empty text={unread ? "You're all caught up! No unread notifications." : "Your inbox is completely clear."} />
         </Card>
       ) : (
-        <Card className="divide-y">
+        <Card className="overflow-hidden divide-y divide-border">
           {data.items.map((n) => {
             const href = linkFor(n);
             const body = (
               <>
-                <div className={cn("truncate", !n.isRead && "font-medium")}>{n.title}</div>
-                {n.message && <div className="truncate text-muted">{n.message}</div>}
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
+                <div className={cn("text-[13.5px] truncate", !n.isRead ? "font-semibold text-foreground" : "text-foreground/80")}>{n.title}</div>
+                {n.message && <div className="text-xs truncate text-muted mt-0.5">{n.message}</div>}
+                <div className="mt-1.5 flex items-center gap-2 text-xs text-muted">
                   <Badge tone="gray">{n.type}</Badge>
-                  {formatDateTime(n.createdAt)}
+                  <span className="text-[11px] tabular-nums">{formatDateTime(n.createdAt)}</span>
                 </div>
               </>
             );
             return (
-              <div key={n._id} className={cn("flex items-start gap-3 px-4 py-3", !n.isRead && "bg-accent/5")}>
-                <span className={cn("mt-2 h-2 w-2 shrink-0 rounded-full", n.isRead ? "bg-transparent" : "bg-accent")} />
+              <div key={n._id} className={cn("flex items-start gap-3.5 px-5 py-3.5 transition-colors hover:bg-surface-2/60", !n.isRead && "bg-accent/[0.04]")}>
+                <span className={cn("mt-2 size-2 shrink-0 rounded-full", n.isRead ? "bg-transparent" : "bg-accent")} />
                 {href ? (
-                  <Link href={href} className="min-w-0 flex-1 hover:underline" onClick={() => markRead(n)}>
+                  <Link href={href} className="min-w-0 flex-1 hover:text-accent transition-colors" onClick={() => markRead(n)}>
                     {body}
                   </Link>
                 ) : (
@@ -102,19 +103,26 @@ export default function NotificationsPage() {
           })}
         </Card>
       )}
-      {pages > 1 && (
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <span className="text-muted">
-            Page {page} of {pages}
-          </span>
-          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Previous
-          </Button>
-          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      );
+          })}
+    </Card>
+  )
+}
+{
+  pages > 1 && (
+    <div className="mt-4 flex items-center justify-end gap-2">
+      <span className="text-muted">
+        Page {page} of {pages}
+      </span>
+      <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+        Previous
+      </Button>
+      <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+        Next
+      </Button>
     </div>
+  )
+}
+    </div >
   );
 }

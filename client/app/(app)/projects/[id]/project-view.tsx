@@ -86,44 +86,68 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   };
 
   return (
-    <div>
-      <div className="mb-1 text-muted">
-        <Link href="/projects" className="hover:text-foreground">
-          Projects
-        </Link>{" "}
-        / <span className="font-mono text-xs">{project.code}</span>
-      </div>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{project.name}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge tone={project.type === "product" ? "blue" : "amber"}>{project.type}</Badge>
-            {project.status && <Badge>{project.status}</Badge>}
-            {project.health?.status && <HealthBadge status={project.health.status} />}
-            {project.priority && <Badge>{project.priority}</Badge>}
-            {project.summary && (
-              <span className="text-xs text-muted">
-                {project.summary.openItems} open · {project.summary.overdueItems} overdue · {project.summary.milestones} milestones
-              </span>
-            )}
-          </div>
+    <div className="space-y-6">
+      {/* Asana Project Breadcrumb & Header */}
+      <div>
+        <div className="mb-2 flex items-center gap-2 text-xs text-muted">
+          <Link href="/projects" className="hover:text-foreground transition-colors font-medium">
+            Projects
+          </Link>
+          <span>/</span>
+          <span className="font-mono text-[11px]">{project.code}</span>
         </div>
-        {internal && !limited && (
-          <div className="flex gap-2">
-            {!archived && (
-              <Button variant="secondary" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => setCloning(true)}>
-              Clone
-            </Button>
-            <Button variant="secondary" onClick={toggleArchive} disabled={action.busy}>
-              {archived ? "Unarchive" : "Archive"}
-            </Button>
+
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
+          <div className="flex items-start gap-3.5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#f06a6a] to-[#ff8474] text-white shadow-xs">
+              <span className="text-base font-bold">{project.name.charAt(0).toUpperCase()}</span>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">{project.name}</h1>
+                <Badge tone={project.type === "product" ? "blue" : "amber"}>{project.type}</Badge>
+                {project.status && <Badge>{project.status}</Badge>}
+                {project.health?.status && <HealthBadge status={project.health.status} />}
+                {project.priority && <Badge>{project.priority}</Badge>}
+              </div>
+              {project.summary && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted">
+                  <span>{project.summary.openItems} open tasks</span>
+                  <span>·</span>
+                  <span className={project.summary.overdueItems > 0 ? "font-semibold text-danger" : ""}>
+                    {project.summary.overdueItems} overdue
+                  </span>
+                  <span>·</span>
+                  <span>{project.summary.milestones} milestones</span>
+                  {project.description && (
+                    <>
+                      <span>·</span>
+                      <span className="max-w-md truncate">{project.description}</span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-        )}
+
+          {internal && !limited && (
+            <div className="flex items-center gap-2">
+              {!archived && (
+                <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={() => setCloning(true)}>
+                Clone
+              </Button>
+              <Button variant="secondary" size="sm" onClick={toggleArchive} disabled={action.busy}>
+                {archived ? "Unarchive" : "Archive"}
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
+
       <ErrorText error={action.error} />
 
       <Tabs tabs={tabs.map((t) => ({ value: t, label: TAB_LABELS[t] ?? t.charAt(0).toUpperCase() + t.slice(1) }))} value={tab} onChange={setTab} />

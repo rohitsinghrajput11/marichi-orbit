@@ -31,12 +31,13 @@ export function SearchResults() {
   const params = useSearchParams();
   const q = params.get("q") ?? "";
   const [text, setText] = useState(q);
+  const [prevQ, setPrevQ] = useState(q);
+  if (prevQ !== q) {
+    setPrevQ(q);
+    setText(q);
+  }
   const valid = q.trim().length >= 2;
   const { data, error, loading } = useApi<Results>(valid ? "/search" : null, { q: q.trim() });
-
-  useEffect(() => {
-    setText(q);
-  }, [q]);
 
   const total = data ? data.projects.length + data.workItems.length + data.comments.length + data.files.length : 0;
 
@@ -101,7 +102,7 @@ export function SearchResults() {
                     <span className="min-w-0 flex-1 truncate">{f.fileName}</span>
                   )}
                   <span className="text-xs text-muted">{(f.size / 1024).toFixed(1)} KB</span>
-                  <Button size="sm" variant="secondary" onClick={() => download(`/attachments/${f._id}/download`, f.fileName).catch(() => {})}>
+                  <Button size="sm" variant="secondary" onClick={() => download(`/attachments/${f._id}/download`, f.fileName).catch(() => { })}>
                     Download
                   </Button>
                 </div>

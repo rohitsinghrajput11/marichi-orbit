@@ -13,6 +13,14 @@ export async function login(req: Request, res: Response) {
   res.json(result);
 }
 
+export async function requestClientOtp(req: Request, res: Response) {
+  res.json(await authService.requestClientOtp(req.body.email));
+}
+
+export async function verifyClientOtp(req: Request, res: Response) {
+  res.json(await authService.verifyClientOtp(req.body.email, req.body.code, ip(req), agent(req)));
+}
+
 export async function verifyMfa(req: Request, res: Response) {
   const result = await authService.verifyMfaLogin(req.body.mfaToken, req.body.code, ip(req), agent(req));
   res.json(result);

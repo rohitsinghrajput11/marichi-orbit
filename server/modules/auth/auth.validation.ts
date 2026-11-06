@@ -5,6 +5,9 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const clientOtpRequestSchema = z.object({ email: z.email() });
+export const clientOtpVerifySchema = z.object({ email: z.email(), code: z.string().length(6) });
+
 export const mfaVerifySchema = z.object({
   mfaToken: z.string().min(1),
   code: z.string().min(6).max(20),

@@ -67,11 +67,14 @@ const TRACKED_FIELDS = [
   "releaseId",
   "milestoneId",
   "parentId",
+  "clientId",
   "labels",
   "billable",
   "acceptanceCriteria",
   "checklist",
   "blockedReason",
+  "blockedByUserId",
+  "blockedByEmail",
   "severity",
   "customFields",
 ];
@@ -169,6 +172,9 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
   const hierarchy = await validateParent(project, data.type, data.parentId);
   await validateLinks(project, data);
   await validateCustomFields(user.orgId, project.type, data.customFields, "work_item");
+  if (data.clientId && !(project.clientId?.toString() === data.clientId.toString())) {
+    throw new HttpError(400, "The selected client must be assigned to the project");
+  }
 
   if (!data.dueDate) throw new HttpError(400, "Due date is required for all work items");
   if (data.startDate && data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) throw new HttpError(400, "Due date cannot be before start date");
@@ -259,6 +265,14 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
     await validateTransition(user, project, workItem, data.status, data);
     await assertWipLimit(project, data.status);
   }
+  if (data.blockedByUserId || data.blockedByEmail) {
+    const blocker = await User.findOne({ ...(data.blockedByUserId ? { _id: data.blockedByUserId } : { email: data.blockedByEmail.toLowerCase() }), orgId: user.orgId, status: "active" }).select("_id email").lean();
+    if (!blocker) throw new HttpError(400, "The blocker must be an active organization user");
+    data.blockedByUserId = blocker._id;
+    data.blockedByEmail = blocker.email;
+  } else if (data.status === "blocked" && data.blockedByUserId === null) {
+    data.blockedByEmail = null;
+  }
   if (data.parentId !== undefined && data.parentId?.toString() !== item.parentId?.toString()) {
     const hierarchy = await validateParent(project, item.type, data.parentId, workItemId);
     const shift = hierarchy.depth - item.depth;
@@ -311,11 +325,25 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   if (item.status === "done" && workItem.status !== "done") {
     await notifyClientMembersOfCompletion(user, item, project);
   }
+  if (item.status === "blocked" && workItem.status !== "blocked" && item.blockedByUserId) {
+    await notify({
+      userIds: [item.blockedByUserId],
+      orgId: user.orgId,
+      type: "work_item_blocked",
+      title: `${item.key} needs your help: ${item.title}`,
+      message: `${item.key} is blocked${item.blockedReason ? `: ${item.blockedReason}` : "."}`,
+      entityType: "WorkItem",
+      entityId: item._id,
+      projectId: project._id,
+      skipUserId: user.id,
+    });
+  }
   return item;
 }
 
 async function notifyClientMembersOfCompletion(user: AuthUser, item: any, project: any) {
-  if (!project.clientId) return;
+  const clientId = item.clientId ?? project.clientId;
+  if (!clientId) return;
 
   const bindings = await RoleBinding.find({
     orgId: project.orgId,
@@ -323,18 +351,19 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
     roleCode: { $in: ["CL", "CT", "GU"] },
     $or: [
       { projectId: project._id },
-      { scopeType: "client", scopeId: project.clientId },
+      { scopeType: "client", scopeId: clientId },
     ],
   })
     .select("userId")
     .lean();
+  const clientUsers = await User.find({ orgId: project.orgId, clientId, isExternal: true, status: "active" }).select("_id").lean();
 
   await notify({
-    userIds: bindings.map((binding) => binding.userId),
+    userIds: [...bindings.map((binding) => binding.userId), ...clientUsers.map((clientUser) => clientUser._id)],
     orgId: user.orgId,
     type: "work_item_completed",
     title: `${item.key} completed: ${item.title}`,
-    message: `${item.key} in ${project.name} was marked as done.`,
+    message: `${item.key} in ${project.name} was marked as done. Shared files are available on the work item.`,
     entityType: "WorkItem",
     entityId: item._id,
     projectId: project._id,

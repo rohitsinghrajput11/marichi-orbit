@@ -5,6 +5,10 @@ import { recordAudit } from "../audit/audit.service.js";
 import { Project } from "../projects/project.model.js";
 import { authorize, can, matchingGrants, visibleProjects } from "../roles/authorization.service.js";
 import { Client } from "./client.model.js";
+import { User } from "../users/user.model.js";
+import { Role } from "../roles/role.model.js";
+import { RoleBinding } from "../roles/role-binding.model.js";
+import { sendEmail } from "../notifications/notification.service.js";
 
 const BILLING_FIELDS = ["billingAddress", "taxId", "email"];
 const ALL_FIELDS = ["name", "companyName", "email", "billingAddress", "taxId", "contacts", "status"];
@@ -72,7 +76,19 @@ export async function createClient(user: AuthUser, data: any) {
   if (grants.every((g) => g.conditions.includes("billing_fields_only"))) {
     throw new HttpError(403, "Finance can only edit billing fields of existing clients");
   }
+  if (data.email && (await User.exists({ email: data.email.toLowerCase() }))) {
+    throw new HttpError(409, "A user with this client email already exists");
+  }
+  const clientRole = data.email
+    ? await Role.findOne({ baseRoleCode: "CL", isExternal: true, status: "active", $or: [{ orgId: null }, { orgId: user.orgId }] }).sort({ orgId: -1 }).lean()
+    : null;
+  if (data.email && !clientRole) throw new HttpError(422, "Client role is not configured");
   const client = await Client.create({ ...data, orgId: user.orgId, createdBy: user.id });
+  if (data.email) {
+    const clientUser = await User.create({ orgId: user.orgId, name: data.name, email: data.email, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
+    await RoleBinding.create({ orgId: user.orgId, userId: clientUser._id, roleId: clientRole!._id, roleCode: clientRole!.code, scopeType: "client", scopeId: client._id, grantedBy: user.id });
+    await sendEmail(clientUser.email, "Your Marichi Orbit client access", `Your client workspace is ready.\n\nSign in at ${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login using the one-time code sent to this email. No password is required.`);
+  }
   await recordAudit({ user, action: "client.created", entityType: "Client", entityId: client._id, after: client.toObject() });
   return present(user, client);
 }

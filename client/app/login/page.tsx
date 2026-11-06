@@ -10,7 +10,7 @@ import { useAction } from "@/lib/use-api";
 
 type LoginResult = Partial<Tokens> & { mfaRequired?: boolean; mfaSetupRequired?: boolean; mfaToken?: string };
 
-type Step = "credentials" | "verify" | "setup" | "recovery";
+type Step = "credentials" | "client-email" | "client-otp" | "verify" | "setup" | "recovery";
 
 export default function LoginPage() {
   const [step, setStep] = useState<Step>("credentials");
@@ -61,6 +61,19 @@ export default function LoginPage() {
     run(async () => finish(await api<Tokens>("/auth/mfa/verify", { body: { mfaToken, code: code.trim() } })));
   };
 
+  const requestClientOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      await api("/auth/client/request-otp", { body: { email } });
+      setStep("client-otp");
+    });
+  };
+
+  const verifyClientOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => finish(await api<Tokens>("/auth/client/verify-otp", { body: { email, code: code.trim() } })));
+  };
+
   const enable = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
@@ -85,6 +98,22 @@ export default function LoginPage() {
           <button type="button" className="w-full text-center text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("credentials")}>
             Back to sign in
           </button>
+        </form>
+      </AuthCard>
+    );
+  }
+
+  if (step === "client-email" || step === "client-otp") {
+    return (
+      <AuthCard title="Client sign in" subtitle={step === "client-otp" ? "Enter the one-time code sent to your email." : "We will email you a one-time login code."}>
+        <form onSubmit={step === "client-otp" ? verifyClientOtp : requestClientOtp} className="space-y-4">
+          <Field label="Email">
+            <Input type="email" autoFocus={step === "client-email"} value={email} onChange={(e) => setEmail(e.target.value)} required disabled={step === "client-otp"} />
+          </Field>
+          {step === "client-otp" && <Field label="One-time code"><Input autoFocus value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} required /></Field>}
+          <ErrorText error={error} />
+          <Button className="w-full" disabled={busy}>{busy ? "Working…" : step === "client-otp" ? "Sign in" : "Email me a code"}</Button>
+          <button type="button" className="w-full text-center text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("credentials")}>Back to sign in</button>
         </form>
       </AuthCard>
     );
@@ -151,9 +180,12 @@ export default function LoginPage() {
           <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </div>
         <ErrorText error={error} />
-        <Button className="h-10 w-full" disabled={busy}>
+        <Button variant="accent" className="h-10 w-full font-semibold shadow-xs" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
+        <button type="button" className="w-full text-center text-xs text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("client-email")}>
+          Sign in as a client with email OTP
+        </button>
         {providers.length > 0 && (
           <>
             <div className="flex items-center gap-3 text-xs text-muted">

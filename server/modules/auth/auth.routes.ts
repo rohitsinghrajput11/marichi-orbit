@@ -10,6 +10,8 @@ const router = Router();
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 20), standardHeaders: true, legacyHeaders: false });
 
 router.post("/login", authLimiter, validate(schema.loginSchema), controller.login);
+router.post("/client/request-otp", authLimiter, validate(schema.clientOtpRequestSchema), controller.requestClientOtp);
+router.post("/client/verify-otp", authLimiter, validate(schema.clientOtpVerifySchema), controller.verifyClientOtp);
 router.post("/mfa/verify", authLimiter, validate(schema.mfaVerifySchema), controller.verifyMfa);
 router.post("/mfa/setup", authLimiter, validate(schema.mfaSetupSchema), controller.setupMfa);
 router.post("/mfa/enable", authLimiter, validate(schema.mfaEnableSchema), controller.enableMfa);

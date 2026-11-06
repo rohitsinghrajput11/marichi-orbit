@@ -11,6 +11,7 @@ export const createWorkItemSchema = z.object({
   status: z.enum(["backlog", "todo"]).optional(),
   priority: z.enum(["critical", "high", "medium", "low"]).optional(),
   parentId: objectId.optional(),
+  clientId: objectId.optional(),
   assigneeId: objectId.optional(),
   startDate: z.coerce.date().optional(),
   dueDate: z.coerce.date(),
@@ -51,6 +52,8 @@ export const updateWorkItemSchema = z.object({
   billable: z.boolean().optional(),
   severity: z.enum(["critical", "major", "minor", "trivial"]).optional(),
   blockedReason: z.string().max(1000).optional(),
+  blockedByUserId: objectId.nullable().optional(),
+  blockedByEmail: z.email().nullable().optional(),
   customFields: z.record(z.string(), z.any()).optional(),
 });
 

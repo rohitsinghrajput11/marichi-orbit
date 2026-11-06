@@ -26,13 +26,20 @@ export function BoardTab({ project }: { project: Project }) {
   const [mode, setMode] = useState("status");
   if (project.type !== "product") return <StatusBoard project={project} />;
   return (
-    <div>
-      <div className="mb-4 flex w-fit rounded-md border p-0.5">
+    <div className="space-y-4">
+      <div className="flex w-fit rounded-lg border border-border bg-surface p-0.5 shadow-xs">
         {[
           { value: "status", label: "Status board" },
           { value: "sprint", label: "Sprint board" },
         ].map((m) => (
-          <button key={m.value} className={cn("cursor-pointer rounded px-3 py-1", mode === m.value ? "bg-accent/10 font-medium text-accent" : "text-muted hover:text-foreground")} onClick={() => setMode(m.value)}>
+          <button
+            key={m.value}
+            className={cn(
+              "cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-all",
+              mode === m.value ? "bg-surface-2 font-semibold text-foreground shadow-xs" : "text-muted hover:text-foreground",
+            )}
+            onClick={() => setMode(m.value)}
+          >
             {m.label}
           </button>
         ))}
@@ -76,8 +83,9 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
       if (!reason) return;
       blockedReason = reason;
     }
+    const blockedByEmail = status === "blocked" ? prompt("Email of the person who can resolve this blocker (optional):") || undefined : undefined;
     run(async () => {
-      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason } });
+      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason, blockedByEmail } });
       await reload();
     });
   };
@@ -107,32 +115,32 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
       </Card>
       <ErrorText error={moveError} />
 
-      <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${COLUMNS.length + extra.length}, minmax(220px, 1fr))` }}>
+      <div className="grid gap-3.5 overflow-x-auto pb-4" style={{ gridTemplateColumns: `repeat(${COLUMNS.length + extra.length}, minmax(260px, 1fr))` }}>
         {[...COLUMNS, ...extra].map((col) => {
           const items = data.columns[col] ?? [];
           return (
-            <div key={col} className="flex flex-col rounded-lg bg-surface-2/60 p-2">
-              <div className="mb-2 flex items-center justify-between px-1">
+            <div key={col} className="flex flex-col rounded-2xl bg-surface-2/40 border border-border/70 p-3">
+              <div className="mb-2.5 flex items-center justify-between px-1">
                 <Badge>{col}</Badge>
-                <span className="text-xs text-muted tabular-nums">{items.length}</span>
+                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted tabular-nums">{items.length}</span>
               </div>
-              <div className="flex flex-1 flex-col gap-2">
+              <div className="flex flex-1 flex-col gap-2.5">
                 {items.map((item) => (
-                  <Card key={item._id} className={cn("p-3", busy && "opacity-70")}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted">
-                      <span className="font-mono">{item.key}</span>
-                      <span>{labelize(item.type)}</span>
+                  <div key={item._id} className={cn("rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card", busy && "opacity-70")}>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                      <span className="text-[11px]">{labelize(item.type)}</span>
                     </div>
-                    <Link href={`/work-items/${item._id}`} className="mb-2 block font-medium hover:text-accent">
+                    <Link href={`/work-items/${item._id}`} className="mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors">
                       {item.title}
                     </Link>
-                    <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
                       {item.priority && <Badge>{item.priority}</Badge>}
-                      {item.storyPoints !== undefined && <span className="rounded bg-surface-2 px-1.5 py-0.5">{item.storyPoints} pts</span>}
-                      <span className="text-muted">{refName(item.assigneeId) === "—" ? "Unassigned" : refName(item.assigneeId)}</span>
+                      {item.storyPoints !== undefined && <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">{item.storyPoints} pts</span>}
+                      <span className="text-muted text-[11.5px]">{refName(item.assigneeId) === "—" ? "Unassigned" : refName(item.assigneeId)}</span>
                     </div>
                     <select
-                      className="h-7 w-full cursor-pointer rounded border bg-surface px-1.5 text-xs"
+                      className="h-7 w-full cursor-pointer rounded-lg border border-border bg-surface px-2 text-xs text-muted hover:border-border-strong outline-none"
                       value={item.status}
                       disabled={busy}
                       onChange={(e) => move(item, e.target.value)}
@@ -144,9 +152,9 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
                         </option>
                       ))}
                     </select>
-                  </Card>
+                  </div>
                 ))}
-                {items.length === 0 && <div className="px-1 py-6 text-center text-xs text-muted">Empty</div>}
+                {items.length === 0 && <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border/80 px-2 py-8 text-center text-xs text-muted">No tasks</div>}
               </div>
             </div>
           );
@@ -186,10 +194,11 @@ export function StatusBoard({ project }: { project: Project }) {
       if (!reason) return;
       blockedReason = reason;
     }
+    const blockedByEmail = status === "blocked" ? prompt("Email of the person who can resolve this blocker (optional):") || undefined : undefined;
     if (data) setData({ ...data, items: data.items.map((i) => (i._id === item._id ? { ...i, status } : i)) });
     run(async () => {
       try {
-        await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason } });
+        await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason, blockedByEmail } });
       } finally {
         reloadAll();
       }
@@ -229,7 +238,7 @@ export function StatusBoard({ project }: { project: Project }) {
       </div>
       <ErrorText error={moveError} />
 
-      <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(220px, 1fr))` }}>
+      <div className="grid gap-3.5 overflow-x-auto pb-4" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(260px, 1fr))` }}>
         {columns.map((col) => {
           const columnItems = items.filter((i) => i.status === col);
           const count = countOf(col);
@@ -239,7 +248,7 @@ export function StatusBoard({ project }: { project: Project }) {
             <div
               key={col}
               className={cn(
-                "flex flex-col rounded-lg bg-surface-2/60 p-2 transition-colors",
+                "flex flex-col rounded-2xl bg-surface-2/40 border border-border/70 p-3 transition-colors",
                 exceeded && "bg-danger/10 ring-2 ring-danger/50",
                 allowed(col) && "ring-2 ring-accent/30",
                 over === col && allowed(col) && "bg-accent/10",
@@ -255,20 +264,24 @@ export function StatusBoard({ project }: { project: Project }) {
                 drop(col);
               }}
             >
-              <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                <Badge>{col}</Badge>
-                <div className="flex items-center gap-1.5">
-                  <span className={cn("text-xs tabular-nums", limit && count >= limit ? "font-medium text-danger" : "text-muted")} title={limit ? "Items / WIP limit" : undefined}>
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2">
+                  <Badge>{col}</Badge>
+                  <span className={cn("rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums", limit && count >= limit ? "text-danger bg-danger/10" : "text-muted")} title={limit ? "Items / WIP limit" : undefined}>
                     {limit ? `${count}/${limit}` : count}
                   </span>
-                  {CREATE_COLUMNS.includes(col) && (
-                    <button className="cursor-pointer rounded px-1.5 leading-5 text-muted hover:bg-surface hover:text-foreground" title={`Add to ${labelize(col)}`} onClick={() => setCreatingIn(col)}>
-                      +
-                    </button>
-                  )}
                 </div>
+                {CREATE_COLUMNS.includes(col) && (
+                  <button
+                    className="flex size-6 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface hover:text-foreground transition-colors"
+                    title={`Add task to ${labelize(col)}`}
+                    onClick={() => setCreatingIn(col)}
+                  >
+                    +
+                  </button>
+                )}
               </div>
-              <div className="flex flex-1 flex-col gap-2">
+              <div className="flex flex-1 flex-col gap-2.5">
                 {columnItems.map((item) => (
                   <div
                     key={item._id}
@@ -284,24 +297,28 @@ export function StatusBoard({ project }: { project: Project }) {
                     }}
                     className={cn("cursor-grab active:cursor-grabbing", dragging?._id === item._id && "opacity-50")}
                   >
-                    <Card className="p-3">
-                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted">
-                        <span className="font-mono">{item.key}</span>
-                        <span>{labelize(item.type)}</span>
+                    <div className="rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+                        <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                        <span className="text-[11px]">{labelize(item.type)}</span>
                       </div>
-                      <Link href={`/work-items/${item._id}`} className="mb-2 block font-medium hover:text-accent" draggable={false}>
+                      <Link href={`/work-items/${item._id}`} className="mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors" draggable={false}>
                         {item.title}
                       </Link>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         {item.priority && <Badge>{item.priority}</Badge>}
                         {item.needsReassignment && <Badge tone="red">Needs reassignment</Badge>}
-                        <span className="text-muted">{refName(item.assigneeId) === "—" ? "Unassigned" : refName(item.assigneeId)}</span>
-                        {item.dueDate && <span className="ml-auto text-muted">{formatDate(item.dueDate)}</span>}
+                        <span className="text-muted text-[11.5px]">{refName(item.assigneeId) === "—" ? "Unassigned" : refName(item.assigneeId)}</span>
+                        {item.dueDate && <span className="ml-auto text-[11px] text-muted tabular-nums">{formatDate(item.dueDate)}</span>}
                       </div>
-                    </Card>
+                    </div>
                   </div>
                 ))}
-                {columnItems.length === 0 && <div className="px-1 py-6 text-center text-xs text-muted">Empty</div>}
+                {columnItems.length === 0 && (
+                  <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border/80 px-2 py-8 text-center text-xs text-muted">
+                    No tasks
+                  </div>
+                )}
               </div>
             </div>
           );

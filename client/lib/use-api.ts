@@ -25,6 +25,7 @@ export function useApi<T>(path: string | null, query?: Query) {
   }, [key]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

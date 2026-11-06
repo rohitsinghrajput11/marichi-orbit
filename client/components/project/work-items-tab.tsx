@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
+import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
 import { ExportMenu } from "@/components/export-menu";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -221,39 +221,60 @@ export function WorkItemsTab({ project }: { project: Project }) {
   }
   if (groupBy) groups.sort((a, b) => orderOf(a.key) - orderOf(b.key) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label));
 
-  const row = (item: WorkItem) => (
-    <tr key={item._id} className="hover:bg-surface-2/50">
-      <Td>
-        <input type="checkbox" checked={selected.includes(item._id)} onChange={() => toggle(item._id)} />
-      </Td>
-      <Td className="font-mono text-xs whitespace-nowrap text-muted">{item.key}</Td>
-      <Td>
-        <Link href={`/work-items/${item._id}`} className="hover:text-accent">
-          {item.title}
-        </Link>
-        {item.needsReassignment && (
-          <span className="ml-2">
-            <Badge tone="red">Needs reassignment</Badge>
-          </span>
-        )}
-      </Td>
-      <Td className="whitespace-nowrap text-muted">{labelize(item.type)}</Td>
-      <Td>
-        <Badge>{item.status}</Badge>
-      </Td>
-      <Td>{item.priority && <Badge>{item.priority}</Badge>}</Td>
-      <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
-      <Td className={cn("whitespace-nowrap", isOverdue(item) && "font-medium text-danger")}>{formatDate(item.dueDate)}</Td>
-    </tr>
-  );
+  const toggleComplete = (item: WorkItem) => {
+    const isDone = item.status === "done" || item.status === "accepted";
+    const nextStatus = isDone ? "todo" : "done";
+    api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } })
+      .then(() => reload())
+      .catch(() => {});
+  };
+
+  const row = (item: WorkItem) => {
+    const isDone = item.status === "done" || item.status === "accepted";
+    return (
+      <tr key={item._id} className={cn("hover:bg-surface-2/50 transition-colors", isDone && "bg-surface-2/20", isOverdue(item) && !isDone && "bg-danger/[0.03]")}>
+        <Td className="w-8">
+          <input type="checkbox" checked={selected.includes(item._id)} onChange={() => toggle(item._id)} className="rounded" />
+        </Td>
+        <Td className="w-7 pl-0 pr-1">
+          <TaskCheckbox checked={isDone} onChange={() => toggleComplete(item)} />
+        </Td>
+        <Td className="font-mono text-xs whitespace-nowrap text-muted">{item.key}</Td>
+        <Td>
+          <Link href={`/work-items/${item._id}`} className={cn("font-medium text-foreground hover:text-accent transition-colors", isDone && "text-muted line-through")}>
+            {item.title}
+          </Link>
+          {item.needsReassignment && (
+            <span className="ml-2">
+              <Badge tone="red">Needs reassignment</Badge>
+            </span>
+          )}
+        </Td>
+        <Td className="whitespace-nowrap text-muted">{labelize(item.type)}</Td>
+        <Td>
+          <Badge>{item.status}</Badge>
+        </Td>
+        <Td>{item.priority ? <Badge>{item.priority}</Badge> : "—"}</Td>
+        <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
+        <Td className={cn("whitespace-nowrap tabular-nums", isOverdue(item) && !isDone ? "font-semibold text-danger" : "text-muted")}>{formatDate(item.dueDate)}</Td>
+      </tr>
+    );
+  };
 
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border p-0.5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
           {["list", "board"].map((v) => (
-            <button key={v} className={cn("cursor-pointer rounded px-3 py-1", view === v ? "bg-accent/10 font-medium text-accent" : "text-muted hover:text-foreground")} onClick={() => setView(v)}>
-              {labelize(v)}
+            <button
+              key={v}
+              className={cn(
+                "cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-all capitalize",
+                view === v ? "bg-surface-2 font-semibold text-foreground shadow-xs" : "text-muted hover:text-foreground",
+              )}
+              onClick={() => setView(v)}
+            >
+              {v}
             </button>
           ))}
         </div>
@@ -270,15 +291,15 @@ export function WorkItemsTab({ project }: { project: Project }) {
             )}
           </>
         )}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex items-center gap-2">
           {view === "list" && (
             <ExportMenu path={`/reports/projects/${project._id}/work-items/export`} fileName={`${project.code}-work-items`} />
           )}
-          <Button variant="secondary" onClick={() => setBulkAdding(true)}>
+          <Button variant="secondary" size="sm" onClick={() => setBulkAdding(true)}>
             Bulk add
           </Button>
-          <Button onClick={() => setCreating(true)} title="Shortcut: C">
-            New item
+          <Button variant="accent" size="sm" onClick={() => setCreating(true)} title="Shortcut: C">
+            + Add task
           </Button>
         </div>
       </div>
@@ -356,35 +377,38 @@ export function WorkItemsTab({ project }: { project: Project }) {
           {loading && !data ? (
             <Spinner />
           ) : (
-            <Card className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="border-b bg-surface-2/60 text-xs text-muted">
-                  <tr>
-                    <th className="w-8 px-4 py-2.5">
-                      <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? [] : items.map((i) => i._id))} />
-                    </th>
-                    {["Key", "Title", "Type", "Status", "Priority", "Assignee", "Due"].map((h) => (
-                      <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap">
-                        {h}
+            <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="border-b border-border bg-surface-2/60 text-[11px] font-semibold text-muted uppercase tracking-wider">
+                    <tr>
+                      <th className="w-8 px-4 py-2.5">
+                        <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? [] : items.map((i) => i._id))} className="rounded" />
                       </th>
-                    ))}
-                  </tr>
-                </thead>
-                {groups.map((group) => (
-                  <tbody key={group.key || "none"} className="divide-y border-b">
-                    {groupBy && (
-                      <tr className="bg-surface-2/40">
-                        <td colSpan={8} className="px-4 py-2 text-xs font-medium">
-                          {group.label} <span className="text-muted">· {group.items.length}</span>
-                        </td>
-                      </tr>
-                    )}
-                    {group.items.map(row)}
-                  </tbody>
-                ))}
-              </table>
+                      <th className="w-7 px-0 py-2.5"></th>
+                      {["Key", "Title", "Type", "Status", "Priority", "Assignee", "Due"].map((h) => (
+                        <th key={h} className="px-4 py-2.5 font-semibold whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  {groups.map((group) => (
+                    <tbody key={group.key || "none"} className="divide-y divide-border border-b border-border">
+                      {groupBy && (
+                        <tr className="bg-surface-2/50">
+                          <td colSpan={9} className="px-4 py-2 text-xs font-semibold text-foreground">
+                            {group.label} <span className="text-muted font-normal">· {group.items.length} tasks</span>
+                          </td>
+                        </tr>
+                      )}
+                      {group.items.map(row)}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
               {items.length === 0 && <Empty text="No work items match these filters" />}
-            </Card>
+            </div>
           )}
 
           {data && data.total > LIMIT && (
@@ -619,6 +643,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
   const product = project.type === "product";
   const types = product ? PRODUCT_ITEM_TYPES : SERVICE_ITEM_TYPES;
   const members = useProjectMembers(project._id);
+  const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const { busy, error, run } = useAction();
   const [form, setForm] = useState({
     title: "",
@@ -637,6 +662,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
     visibility: "internal",
     billable: "",
     acceptanceCriteria: "",
+    clientId: "",
   });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
@@ -678,6 +704,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
           visibility: form.visibility,
           billable: !product && form.billable ? form.billable === "yes" : undefined,
           acceptanceCriteria: criteria.length ? criteria : undefined,
+          clientId: form.clientId || undefined,
         },
       });
       if (status && !initial) {
@@ -742,6 +769,9 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
                 { value: "shared", label: "Shared with client" },
               ]}
             />
+          </Field>
+          <Field label="Client (optional)" hint="The client will be notified when this item is completed">
+            <Select value={form.clientId} onChange={set("clientId")} options={(clients.data ?? []).filter((c) => c._id === project.clientId).map((c) => ({ value: c._id, label: c.name }))} placeholder="No client" />
           </Field>
           {!product && (
             <Field label="Billable">

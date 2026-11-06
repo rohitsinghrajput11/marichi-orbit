@@ -248,7 +248,7 @@ function MfaSection() {
       <div className="space-y-4">
         {recoveryCodes.length > 0 && (
           <div className="space-y-2">
-            <div className="text-sm font-medium">Save your recovery codes. Each works once and they won't be shown again.</div>
+            <div className="text-sm font-medium">Save your recovery codes. Each works once and they won&apos;t be shown again.</div>
             <div className="grid grid-cols-2 gap-2 rounded-md bg-surface-2 p-3 font-mono text-sm sm:grid-cols-4">
               {recoveryCodes.map((c) => (
                 <div key={c}>{c}</div>

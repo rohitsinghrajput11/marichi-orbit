@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Play, SmilePlus, X } from "lucide-react";
+import { Check, ChevronDown, Play, SmilePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
@@ -200,20 +200,25 @@ function usePeople(projectId?: string) {
   return people;
 }
 
-export function BlockedModal({ open, onClose, onConfirm, busy }: { open: boolean; onClose: () => void; onConfirm: (reason: string) => void; busy?: boolean }) {
+export function BlockedModal({ open, onClose, onConfirm, people, busy }: { open: boolean; onClose: () => void; onConfirm: (reason: string, blockedByUserId?: string) => void; people?: Person[]; busy?: boolean }) {
   const [reason, setReason] = useState("");
+  const [blockedByUserId, setBlockedByUserId] = useState("");
   return (
     <Modal open={open} onClose={onClose} title="Mark as blocked">
       <form
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onConfirm(reason.trim());
+          onConfirm(reason.trim(), blockedByUserId || undefined);
           setReason("");
+          setBlockedByUserId("");
         }}
       >
         <Field label="What is blocking this item?">
           <Textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={1000} />
+        </Field>
+        <Field label="Person who can resolve it (optional)">
+          <Select value={blockedByUserId} onChange={(e) => setBlockedByUserId(e.target.value)} options={(people ?? []).map((p) => ({ value: p._id, label: p.name }))} placeholder="Choose a person to notify" />
         </Field>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -222,6 +227,24 @@ export function BlockedModal({ open, onClose, onConfirm, busy }: { open: boolean
           <Button variant="danger" disabled={busy || !reason.trim()}>
             Block item
           </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CompleteModal({ open, onClose, onConfirm, item, busy }: { open: boolean; onClose: () => void; onConfirm: (file?: File) => void; item: Detail; busy?: boolean }) {
+  const [file, setFile] = useState<File>();
+  return (
+    <Modal open={open} onClose={onClose} title="Complete client work item">
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onConfirm(file); }}>
+        <p className="text-sm text-muted">The client will be notified when this item is marked done. Attach the deliverable if there is one.</p>
+        <Field label="Attachment (optional)" hint="It will be shared with the client">
+          <Input type="file" onChange={(e) => setFile(e.target.files?.[0])} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy}>{busy ? "Completing…" : "Complete and notify client"}</Button>
         </div>
       </form>
     </Modal>
@@ -238,6 +261,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const [tab, setTab] = useState("comments");
   const [menu, setMenu] = useState(false);
   const [blocking, setBlocking] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const [converting, setConverting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -256,6 +280,21 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const save = (patch: Record<string, unknown>) =>
     action.run(async () => {
       await api(`/work-items/${id}`, { method: "PATCH", body: patch });
+      await reload();
+    });
+
+  const complete = (file?: File) =>
+    action.run(async () => {
+      if (file) {
+        const form = new FormData();
+        form.append("projectId", item.projectId);
+        form.append("workItemId", item._id);
+        form.append("visibility", "shared");
+        form.append("file", file);
+        await api("/attachments", { body: form });
+      }
+      await api(`/work-items/${id}`, { method: "PATCH", body: { status: "done" } });
+      setCompleting(false);
       await reload();
     });
 
@@ -302,7 +341,17 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
             {watching && <Badge tone="gray">Watching</Badge>}
           </div>
         </div>
-        <div className="relative flex gap-2">
+        <div className="relative flex flex-wrap items-center gap-2">
+          {!archived && (
+            <Button
+              variant={["done", "accepted"].includes(item.status) ? "secondary" : "accent"}
+              onClick={() => (["done", "accepted"].includes(item.status) ? save({ status: "todo" }) : item.clientId ? setCompleting(true) : save({ status: "done" }))}
+              disabled={action.busy}
+            >
+              <Check className={cn("size-4", ["done", "accepted"].includes(item.status) ? "text-emerald-500" : "")} />
+              <span>{["done", "accepted"].includes(item.status) ? "Completed" : "Mark complete"}</span>
+            </Button>
+          )}
           {item.type === "deliverable" && ["in_progress", "in_review"].includes(item.status) && !external && (
             <Button onClick={() => setSubmitting(true)}>Submit for review</Button>
           )}
@@ -310,9 +359,9 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
             Actions <ChevronDown />
           </Button>
           {menu && (
-            <div className="absolute top-10 right-0 z-20 w-48 overflow-hidden rounded-md border bg-surface shadow-lg">
+            <div className="animate-dialog absolute top-11 right-0 z-20 w-48 overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-pop">
               {actions.map((a) => (
-                <button key={a.label} onClick={a.onClick} className="block w-full cursor-pointer px-3 py-2 text-left hover:bg-surface-2">
+                <button key={a.label} onClick={a.onClick} className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-surface-2 transition-colors">
                   {a.label}
                 </button>
               ))}
@@ -421,13 +470,15 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
 
       <BlockedModal
         open={blocking}
+        people={people}
         busy={action.busy}
         onClose={() => setBlocking(false)}
-        onConfirm={async (blockedReason) => {
+        onConfirm={async (blockedReason, blockedByUserId) => {
           setBlocking(false);
-          await save({ status: "blocked", blockedReason });
+          await save({ status: "blocked", blockedReason, blockedByUserId });
         }}
       />
+      <CompleteModal open={completing} item={item} busy={action.busy} onClose={() => setCompleting(false)} onConfirm={complete} />
       <ConvertModal
         open={converting}
         itemId={id}

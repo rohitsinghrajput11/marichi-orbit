@@ -21,6 +21,7 @@ const ENCRYPTION_KEY = createHash("sha256").update(process.env.MFA_ENCRYPTION_KE
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
+const otpCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
 function encrypt(text: string) {
   const iv = randomBytes(12);
@@ -99,6 +100,27 @@ export async function login(email: string, password: string, ip?: string, userAg
 
   if (user.status !== "active") throw new HttpError(403, "Account is not active");
   return completeLogin(user, ip, userAgent);
+}
+
+export async function requestClientOtp(email: string) {
+  const user = await User.findOne({ email: email.toLowerCase(), isExternal: true, status: "active" });
+  if (user) {
+    const code = otpCode();
+    await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: hashToken(code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
+    const { sendEmail } = await import("../notifications/notification.service.js");
+    await sendEmail(user.email, "Your Marichi Orbit login code", `Your one-time login code is ${code}. It expires in 10 minutes.`);
+  }
+  return { message: "If the client account exists, a login code has been sent" };
+}
+
+export async function verifyClientOtp(email: string, code: string, ip?: string, userAgent?: string) {
+  const user = await User.findOne({ email: email.toLowerCase(), isExternal: true, status: "active" });
+  if (!user) throw new HttpError(401, "Invalid login code");
+  const token = await AuthToken.findOne({ userId: user._id, purpose: "client_otp", tokenHash: hashToken(code), usedAt: null, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
+  if (!token) throw new HttpError(401, "Invalid or expired login code");
+  token.usedAt = new Date();
+  await token.save();
+  return createSession(user, ip, userAgent);
 }
 
 export async function completeLogin(user: any, ip?: string, userAgent?: string, metadata?: Record<string, unknown>) {
