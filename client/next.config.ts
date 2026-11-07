@@ -5,6 +5,7 @@ const apiUrl = process.env.API_URL ?? "http://localhost:5000";
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    agentUpgrade: "security",
   },
   cacheComponents: true,
   partialPrefetching: true,
