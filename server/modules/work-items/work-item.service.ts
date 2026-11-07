@@ -170,6 +170,7 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
   const project = await loadVisibleProject(user, projectId);
   const isRequest = data.type === "client_request";
   await authorize(user, isRequest ? "request.create" : "task.create", { project });
+  if (project.type === "service" && !data.dueDate) throw new HttpError(400, "Due date is required for all work items");
 
   const hierarchy = await validateParent(project, data.type, data.parentId);
   await validateLinks(project, data);
@@ -182,7 +183,6 @@ export async function createWorkItem(user: AuthUser, projectId: string, data: an
     }
   }
 
-  if (!data.dueDate) throw new HttpError(400, "Due date is required for all work items");
   if (data.startDate && data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) throw new HttpError(400, "Due date cannot be before start date");
 
   if (data.assigneeId) {
@@ -718,7 +718,7 @@ export async function importCsv(user: AuthUser, projectId: string, csv: string |
     if (row.assigneeEmail && !assignee) errors.push(`unknown assignee ${row.assigneeEmail}`);
     if (row.dueDate && isNaN(Date.parse(row.dueDate))) errors.push("invalid dueDate");
     if (row.startDate && isNaN(Date.parse(row.startDate))) errors.push("invalid startDate");
-    if (!row.dueDate) errors.push("dueDate is required for all work items");
+    if (project.type === "service" && !row.dueDate) errors.push("dueDate is required for all work items");
     if (row.estimateHours && isNaN(Number(row.estimateHours))) errors.push("estimateHours must be a number");
     if (row.storyPoints && isNaN(Number(row.storyPoints))) errors.push("storyPoints must be a number");
     if (row.parentKey && !createdByKey.has(row.parentKey) && !(await WorkItem.exists({ projectId: project._id, key: row.parentKey }))) {

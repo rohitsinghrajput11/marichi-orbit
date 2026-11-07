@@ -14,7 +14,7 @@ export const createWorkItemSchema = z.object({
   clientId: objectId.optional(),
   assigneeId: objectId.optional(),
   startDate: z.coerce.date().optional(),
-  dueDate: z.coerce.date(),
+  dueDate: z.coerce.date().optional(),
   estimateHours: z.number().min(0).max(10000).optional(),
   storyPoints: z.number().min(0).max(1000).optional(),
   acceptanceCriteria: z.array(z.string().min(1).max(500)).max(100).optional(),

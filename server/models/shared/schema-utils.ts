@@ -76,11 +76,13 @@ export function softDeletePlugin(schema: Schema): void {
     deletedBy: { type: ObjectId, ref: "User", default: null },
   });
 
-  schema.pre(SOFT_DELETE_FILTERED_QUERIES, function (this: Query<unknown, unknown>) {
-    const options = this.getOptions() as SoftDeleteQueryOptions;
-    if (options.withDeleted || "deletedAt" in this.getFilter()) return;
-    this.where({ deletedAt: null });
-  });
+  for (const query of SOFT_DELETE_FILTERED_QUERIES) {
+    schema.pre(query, function (this: Query<unknown, unknown>) {
+      const options = this.getOptions() as SoftDeleteQueryOptions;
+      if (options.withDeleted || "deletedAt" in this.getFilter()) return;
+      this.where({ deletedAt: null });
+    });
+  }
 }
 
 // ---- Validation helpers ----

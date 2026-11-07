@@ -1,4 +1,7 @@
+"use client";
+
 import { CheckCircle2, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { LogoMark } from "./logo";
 
@@ -9,6 +12,13 @@ const points = [
 ];
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  const [currentYear, setCurrentYear] = useState<number>();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentYear(new Date().getFullYear()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <div className="grid min-h-screen flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Left Form Column */}
@@ -31,7 +41,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         </div>
 
         <div className="text-xs text-muted">
-          <span>&copy; {new Date().getFullYear()} Marichi Orbit · Built for high-velocity teams</span>
+          <span>&copy; {currentYear ?? ""} Marichi Orbit · Built for high-velocity teams</span>
         </div>
       </div>
 
