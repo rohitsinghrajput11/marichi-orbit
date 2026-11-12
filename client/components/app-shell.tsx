@@ -307,7 +307,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Asana Iconic Dark Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[252px] shrink-0 flex-col bg-[#242528] text-[#f4f5f6] select-none transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 border-r border-[#313337]",
+          "fixed inset-y-0 left-0 z-40 flex w-[236px] shrink-0 flex-col bg-[#292829] text-[#f4f5f6] select-none transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 border-r border-[#393638]",
           mobileMenuOpen ? "translate-x-0 shadow-pop" : "-translate-x-full",
         )}
       >
@@ -482,7 +482,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         {/* Asana Top Bar */}
-        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-md md:px-8">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md md:px-10">
           <div className="flex items-center gap-3">
             <button
               className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground md:hidden"
@@ -547,7 +547,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-10 md:py-10">{children}</main>
       </div>
 
       {quickProject && (

@@ -486,28 +486,32 @@ export default function DashboardPage() {
   const ordered = [...sections.filter((x) => x.primary), ...sections.filter((x) => !x.primary)];
 
   return (
-    <div className="space-y-8">
-      {/* Asana Home Greeting Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
+    <div className="space-y-10">
+      <div className="relative overflow-hidden rounded-[24px] border border-[#f1d8d2] bg-gradient-to-br from-[#fff5f1] via-[#fffaf7] to-[#f4efff] px-6 py-7 md:px-9 md:py-9">
+        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full bg-[#f7c9da]/35 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-[#d7c8ff]/25 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
         <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-muted">{formattedToday()}</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a2605b]">{formattedToday()}</div>
+          <h1 className="mt-2 max-w-xl text-3xl font-semibold leading-tight text-[#211e1d] md:text-4xl">
             {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}!
           </h1>
+          <p className="mt-3 max-w-lg text-sm leading-6 text-[#665d5a]">Here&apos;s what&apos;s happening across your work today.</p>
         </div>
         <div className="flex items-center gap-2">
           <Link
             href="/my-work"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-xs hover:bg-surface-2 transition-colors"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#1c1b1b] px-5 text-xs font-semibold text-white shadow-sm transition-transform hover:-translate-y-0.5"
           >
-            <CheckCircle2 className="size-3.5 text-accent" />
-            <span>Go to My tasks</span>
+            <CheckCircle2 className="size-3.5 text-[#ffb4a8]" />
+            <span>View my tasks</span>
           </Link>
         </div>
       </div>
+      </div>
 
       {noProjects && !client && (
-        <Card className="p-6">
+        <Card className="border-[#eadff5] bg-[#fcf9ff] p-6 shadow-none">
           <div className="flex items-center gap-2">
             <Sparkles className="size-5 text-accent" />
             <h2 className="text-base font-semibold">Welcome to your new workspace</h2>

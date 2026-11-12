@@ -3,25 +3,25 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --background: #f8f9fa;
+  --background: #fbfaf9;
   --surface: #ffffff;
-  --surface-2: #f2f4f7;
-  --border: #e6e8ec;
-  --border-strong: #d0d5dd;
-  --foreground: #1e1f21;
-  --muted: #687076;
-  --primary: #1e1f21;
+  --surface-2: #f5f3f2;
+  --border: #e8e4e1;
+  --border-strong: #cfc8c4;
+  --foreground: #1b1b1b;
+  --muted: #746f6c;
+  --primary: #1b1b1b;
   --primary-foreground: #ffffff;
-  --accent: #f06a6a;
+  --accent: #ef6f63;
   --accent-foreground: #ffffff;
-  --accent-hover: #e35656;
+  --accent-hover: #dc5d55;
   --asana-blue: #2d62ed;
   --asana-blue-hover: #1f50cf;
   --danger: #dc3545;
   --success: #25a269;
   --warning: #f59e0b;
   --info: #2d62ed;
-  --ring: rgba(240, 106, 106, 0.28);
+  --ring: rgba(239, 111, 99, 0.28);
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-md: 0 3px 8px -1px rgba(16, 24, 40, 0.08), 0 1px 3px -1px rgba(16, 24, 40, 0.04);
   --shadow-lg: 0 12px 24px -4px rgba(16, 24, 40, 0.12), 0 4px 8px -2px rgba(16, 24, 40, 0.04);
@@ -85,6 +85,12 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.035em;
 }
 
 * {

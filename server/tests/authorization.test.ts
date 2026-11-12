@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ChangeRequest } from "../modules/change-requests/change-request.model.js";
 import { Role } from "../modules/roles/role.model.js";
+import { RoleBinding } from "../modules/roles/role-binding.model.js";
 import { WorkItem } from "../modules/work-items/work-item.model.js";
 import { api, bind, createClient, createOrg, createProject, createUser, createWorkspace, tokenFor, useTestDatabase } from "./helpers.js";
 
@@ -88,6 +89,21 @@ describe("scope inheritance and restrictions", () => {
     expect((await api().get(`/api/v1/work-items/${task._id}`).set("Authorization", auth)).status).toBe(404);
     const list = await api().get("/api/v1/projects").set("Authorization", auth);
     expect(list.body.items.map((p: any) => p.code)).not.toContain(p1.code);
+  });
+});
+
+describe("first workspace bootstrap", () => {
+  it("lets an unassigned internal user create the first workspace and becomes its owner", async () => {
+    const org = await createOrg("Fresh account");
+    const user = await createUser(org);
+    const auth = await tokenFor(user);
+
+    const response = await api().post("/api/v1/workspaces").set("Authorization", auth).send({ name: "First workspace", type: "business_unit" });
+
+    expect(response.status).toBe(201);
+    expect(response.body.name).toBe("First workspace");
+    const binding = await RoleBinding.findOne({ orgId: org._id, userId: user._id, roleCode: "SA", status: "active" }).lean();
+    expect(binding?.scopeType).toBe("organization");
   });
 });
 

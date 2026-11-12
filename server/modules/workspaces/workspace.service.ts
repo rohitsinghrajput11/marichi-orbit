@@ -3,6 +3,7 @@ import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { Project } from "../projects/project.model.js";
 import { authorize, can } from "../roles/authorization.service.js";
+import { Role } from "../roles/role.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
 import { Workspace } from "./workspace.model.js";
 
@@ -30,8 +31,33 @@ export async function getWorkspace(user: AuthUser, workspaceId: string) {
 }
 
 export async function createWorkspace(user: AuthUser, data: any) {
-  await authorize(user, "workspace.manage");
+  const hasWorkspaces = await Workspace.exists({ orgId: user.orgId });
+  const hasActiveBindings = await RoleBinding.exists({ orgId: user.orgId, status: "active" });
+  const isFirstWorkspaceOwner = !user.isExternal && !hasWorkspaces && !hasActiveBindings;
+
+  if (!isFirstWorkspaceOwner) {
+    await authorize(user, "workspace.manage");
+  }
+
+  const ownerRole = isFirstWorkspaceOwner
+    ? await Role.findOne({ orgId: null, code: "SA", status: "active" }).lean()
+    : null;
+  if (isFirstWorkspaceOwner && !ownerRole) {
+    throw new HttpError(500, "The Super Admin role is not configured");
+  }
+
   const workspace = await Workspace.create({ ...data, orgId: user.orgId, createdBy: user.id, financeVisibleToProgramManager: false });
+  if (ownerRole) {
+    await RoleBinding.create({
+      orgId: user.orgId,
+      userId: user.id,
+      roleId: ownerRole._id,
+      roleCode: ownerRole.code,
+      scopeType: "organization",
+      scopeId: user.orgId,
+      reason: "first workspace bootstrap",
+    });
+  }
   await recordAudit({ user, action: "workspace.created", entityType: "Workspace", entityId: workspace._id, after: workspace.toObject() });
   return workspace;
 }

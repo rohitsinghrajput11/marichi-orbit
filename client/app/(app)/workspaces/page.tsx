@@ -108,11 +108,13 @@ function WorkspaceDetail({ id, onEdit, onChanged }: { id: string; onEdit: (w: Wo
 }
 
 export default function WorkspacesPage() {
-  const { can } = useAuth();
+  const { can, me, reload: reloadAuth } = useAuth();
   const [status, setStatus] = useState("active");
   const { data, error, loading, reload } = useApi<Workspace[]>("/workspaces", { status });
   const [editing, setEditing] = useState<Workspace | "new" | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  const canCreateFirstWorkspace = !!me && !me.user.isExternal && status === "active" && !data?.length;
+  const canManageWorkspace = can("workspace.manage") || canCreateFirstWorkspace;
 
   return (
     <div>
@@ -122,7 +124,7 @@ export default function WorkspacesPage() {
         actions={
           <>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["active", "archived"]} className="w-36" />
-            {can("workspace.manage") && <Button onClick={() => setEditing("new")}>New workspace</Button>}
+            {canManageWorkspace && <Button onClick={() => setEditing("new")}>{canCreateFirstWorkspace ? "Create workspace" : "New workspace"}</Button>}
           </>
         }
       />
@@ -170,6 +172,7 @@ export default function WorkspacesPage() {
             onDone={() => {
               setEditing(null);
               reload();
+              reloadAuth();
             }}
           />
         )}
