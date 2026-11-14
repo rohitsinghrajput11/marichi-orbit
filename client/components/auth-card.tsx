@@ -1,9 +1,9 @@
 "use client";
 
 import { CheckCircle2, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LogoMark } from "./logo";
 
 const points = [
   "Cross-functional projects and tasks in one place",
@@ -23,10 +23,16 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
     <div className="grid min-h-screen flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Left Form Column */}
       <div className="flex flex-col justify-between px-6 py-8 sm:px-14 lg:px-20">
-        <div className="flex items-center gap-2.5">
-          <LogoMark className="size-7" />
-          <span className="text-[15px] font-semibold tracking-tight text-foreground">Marichi Orbit</span>
-        </div>
+        <Link href="/" className="flex items-center gap-2">
+          <span className="relative flex size-6 shrink-0 items-center justify-center">
+            <svg viewBox="0 0 32 32" className="size-full" fill="none" aria-hidden="true">
+              <circle cx="16" cy="9" r="4.6" fill="#f06a6a" />
+              <circle cx="8.5" cy="21.5" r="4.6" fill="#f06a6a" />
+              <circle cx="23.5" cy="21.5" r="4.6" fill="#f06a6a" />
+            </svg>
+          </span>
+          <span className="text-[21px] font-bold tracking-tight text-foreground lowercase">asana</span>
+        </Link>
 
         <div className="my-auto flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[390px]">
@@ -37,6 +43,20 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
             <h1 className="text-[28px] font-bold tracking-tight text-foreground">{title}</h1>
             {subtitle && <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>}
             <div className="mt-8">{children}</div>
+
+            {/* Social Proof matching Asana Screenshot 5 */}
+            <div className="mt-8 border-t border-border/60 pt-6">
+              <p className="text-center text-[11px] font-semibold tracking-wider text-muted uppercase">
+                85% of Fortune 100 companies choose Asana
+              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-5 text-muted/70 opacity-70 grayscale transition-opacity hover:opacity-100">
+                <span className="font-serif text-sm font-bold tracking-tighter">amazon</span>
+                <span className="font-sans text-xs font-semibold tracking-tight">&gt; accenture</span>
+                <span className="font-serif text-xs font-bold italic">Johnson&amp;Johnson</span>
+                <span className="text-xs font-bold tracking-widest uppercase">DELL</span>
+                <span className="text-[11px] font-bold tracking-widest uppercase">MERCK</span>
+              </div>
+            </div>
           </div>
         </div>
 

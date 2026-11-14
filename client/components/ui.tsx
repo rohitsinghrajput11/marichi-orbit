@@ -111,11 +111,11 @@ const statusTone: Record<string, string> = {
   on_track: "green", at_risk: "amber", off_track: "red", submitted_to_client: "amber", ready_for_invoice: "amber", invoiced: "green", todo: "gray", backlog: "gray", inactive: "gray", archived: "gray", expired: "gray", terminated: "red",
 };
 
-export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
+export function Badge({ children, tone, className }: { children: ReactNode; tone?: string; className?: string; variant?: string }) {
   const key = tone ?? (typeof children === "string" ? statusTone[children.toLowerCase()] ?? "gray" : "gray");
   const status = typeof children === "string" && !tone;
   return (
-    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium whitespace-nowrap ring-1 ring-inset", tones[key] ?? tones.gray)}>
+    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium whitespace-nowrap ring-1 ring-inset", tones[key] ?? tones.gray, className)}>
       {status && <span className={cn("size-1.5 rounded-full", dots[key] ?? dots.gray)} />}
       {typeof children === "string" ? labelize(children) : children}
     </span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate, formatMoney, labelize, toDateInput } from "@/components/ui";
@@ -41,31 +42,42 @@ function ClientForm({ client, onDone }: { client?: Client; onDone: () => void })
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {!client && (
+        <div className="flex items-start gap-3 rounded-xl border border-accent/20 bg-accent/5 p-3.5">
+          <Sparkles className="mt-0.5 size-4 text-accent shrink-0" />
+          <div className="text-xs text-muted">
+            <span className="font-semibold text-foreground">Instant Client Onboarding</span>
+            <p className="mt-0.5">
+              Enter the client&apos;s details and email address. An automated welcome email will be sent inviting them to log in to their portal using passwordless 6-digit email OTP.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Name">
-          <Input value={form.name} onChange={set("name")} required autoFocus />
+        <Field label="Client Name" hint="Client or contact person">
+          <Input value={form.name} onChange={set("name")} required autoFocus placeholder="e.g. Acme Corp or John Doe" />
         </Field>
         <Field label="Company name">
-          <Input value={form.companyName} onChange={set("companyName")} />
+          <Input value={form.companyName} onChange={set("companyName")} placeholder="e.g. Acme Technologies Inc." />
         </Field>
-        <Field label="Email">
-          <Input type="email" value={form.email} onChange={set("email")} />
+        <Field label="Login & Notification Email" hint="Client uses this email to log in via OTP">
+          <Input type="email" value={form.email} onChange={set("email")} placeholder="client@company.com" />
         </Field>
-        <Field label="Tax ID">
+        <Field label="Tax ID (optional)">
           <Input value={form.taxId} onChange={set("taxId")} />
         </Field>
       </div>
-      <Field label="Billing address">
+      <Field label="Billing address (optional)">
         <Textarea value={form.billingAddress} onChange={set("billingAddress")} rows={2} />
       </Field>
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-medium text-muted">Contacts</span>
+          <span className="text-xs font-medium text-muted">Additional Contacts</span>
           <Button type="button" size="sm" variant="secondary" onClick={() => setContacts([...contacts, { name: "", isPrimary: contacts.length === 0 }])}>
             Add contact
           </Button>
         </div>
-        {contacts.length === 0 && <div className="rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted">No contacts</div>}
+        {contacts.length === 0 && <div className="rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted">No additional contacts</div>}
         <div className="space-y-2">
           {contacts.map((c, i) => (
             <div key={i} className="grid gap-2 rounded-md border p-2 sm:grid-cols-2">
@@ -87,9 +99,9 @@ function ClientForm({ client, onDone }: { client?: Client; onDone: () => void })
         </div>
       </div>
       <ErrorText error={error} />
-      <div className="flex justify-end">
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : client ? "Save changes" : "Create client"}
+      <div className="flex justify-end gap-2 pt-2 border-t border-border">
+        <Button type="submit" variant="accent" disabled={busy}>
+          {busy ? "Onboarding…" : client ? "Save changes" : "Onboard client & send invite"}
         </Button>
       </div>
     </form>
@@ -343,11 +355,11 @@ export default function ClientsPage() {
     <div>
       <PageHeader
         title="Clients"
-        description="Companies you deliver service projects for."
+        description="Companies you deliver service projects for. Onboard clients to grant them passwordless OTP portal access."
         actions={
           <>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["active", "inactive"]} className="w-36" />
-            {can("client.manage") && <Button onClick={() => setEditing("new")}>New client</Button>}
+            {can("client.manage") && <Button variant="accent" onClick={() => setEditing("new")}>+ Onboard client</Button>}
           </>
         }
       />
@@ -355,15 +367,25 @@ export default function ClientsPage() {
       {loading ? (
         <Spinner />
       ) : (
-        <Table head={["Name", "Company", "Email", "Primary contact", "Status"]} empty={!data?.length}>
+        <Table head={["Name", "Company", "Email", "Primary contact", "Portal Access", "Status"]} empty={!data?.length}>
           {data?.map((c) => {
             const primary = c.contacts?.find((x) => x.isPrimary) ?? c.contacts?.[0];
+            const hasEmail = Boolean(c.email || c.contacts?.some((x) => x.email));
             return (
               <tr key={c._id} className="cursor-pointer hover:bg-surface-2/60" onClick={() => setViewing(c)}>
                 <Td className="font-medium">{c.name}</Td>
                 <Td>{c.companyName || "—"}</Td>
                 <Td className="text-muted">{c.email || "—"}</Td>
                 <Td>{primary ? primary.name : "—"}</Td>
+                <Td>
+                  {hasEmail ? (
+                    <Badge tone="green" className="text-[11px] gap-1">
+                      <Sparkles className="size-3" /> Passwordless OTP
+                    </Badge>
+                  ) : (
+                    <span className="text-muted text-xs">No email</span>
+                  )}
+                </Td>
                 <Td>
                   <Badge>{c.status}</Badge>
                 </Td>

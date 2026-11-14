@@ -1,0 +1,35 @@
+Daily Task Sheet,,,,,,,
+,,,,,,,
+Name,,Rohit,,,,,
+Date,,2026-11-13,,,,,
+,,,,,,,
+S.No,Task,Module,Time spent (hrs),Status,% Done,Blocker (if any),Remarks
+1,"Redesigned the client UI with an Asana-inspired visual direction, including warm neutrals, coral accents, rounded surfaces, and refined typography.",Client UI,1.5,Done,1,,Updated the shared visual system without changing product behavior.
+2,"Refined the shared application shell with a slimmer sidebar, improved top navigation, responsive spacing, and wider content layout.",App Shell,1,Done,1,,Updated client/components/app-shell.tsx.
+3,"Added a dashboard greeting hero with a soft gradient, daily context, and View my tasks call-to-action.",Dashboard,0.75,Done,1,,Updated dashboard presentation while preserving existing API data.
+4,"Updated global design tokens, background colors, borders, accent colors, and heading typography.",Design System,0.75,Done,1,,Updated client/app/globals.css.
+5,Investigated fresh-account onboarding and identified why users with no role could not create a workspace.,Workspace Onboarding,0.5,Done,1,,Traced client visibility and server authorization checks.
+6,Implemented first-workspace bootstrap for an unassigned internal user in an organization with no workspaces.,Workspaces,1.25,Done,1,,Guarded server-side path; external users and established organizations remain protected.
+7,Automatically assigned the existing Super Admin role after the first workspace is created.,Authorization,0.75,Done,1,,Creates an organization-scoped active role binding.
+8,Added the first-workspace creation button and refreshed auth state after successful creation.,Workspace UI,0.5,Done,1,,Fresh accounts now see Create workspace when eligible.
+9,Added and ran authorization coverage for first-workspace bootstrap behavior.,Testing,0.75,Done,1,,Authorization suite passed with 21 tests.
+10,Ran client lint and production build validation after the UI and workspace changes.,Validation,0.5,Done,1,,Build passed; lint reported only pre-existing warnings.
+11,"Engineered high-fidelity Asana.com landing page matching all 5 user screenshots (dark obsidian #101113 hero, pill buttons, Google/Microsoft SSO, dot-matrix hero, and Fortune 100 social proof).",Marketing / Landing UI,1.75,Done,1,,Fully responsive in client/app/page.tsx with Asana branding & creature agents.
+12,"Built AI Teammates carousel & interactive Work Graph conversation mockups with Roger Dorn, Beacon AI agent reply, @mentions, and multiplayer accordion.",AI Teammates UI,1.25,Done,1,,Implemented in client/app/page.tsx and interactive dashboard widget.
+13,"Added Client Work Item Assignment and pre-completion deliverable modal prompting for notes and deliverable file upload before client notification.",Client Deliverables,1.5,Done,1,,Created CompleteClientModal and integrated across Kanban boards (Status/Sprint), List view, and My Work.
+14,"Implemented Kanban & List Blocker modal prompting for impediment reason, responsible person (team member / custom), and contact email.",Blocker Management,1.25,Done,1,,Created BlockerModal with clean modal UX without blocking prompt dialogs.
+15,"Configured automated email dispatch for blocker resolution requests and client completion deliverables with download links.",Notification Service,1.0,Done,1,,Updated work-item.service.ts with Nodemailer action-required and deliverable dispatch.
+16,"Implemented streamlined client onboarding with automated external user provisioning and passwordless 6-digit OTP email login.",Client Portal Auth,1.5,Done,1,,Updated client.service.ts, auth.service.ts, and login/page.tsx with dual Team / Client OTP tabs.
+17,"Executed full end-to-end compilation, TypeScript typechecking, and ESLint verification across client and server.",QA & Verification,0.5,Done,1,,Server tsc compiled cleanly with 0 errors; client tsc and eslint passed with 0 errors.
+,,,,,,,
+Total tasks,,17,,,,,
+Tasks completed,,17,,,,,
+Tasks left,,0,,,,,
+Total time spent (hrs),,17.0,,,,,
+Modules built,,"Client UI redesign, Asana.com landing page, first-workspace onboarding, client deliverables & file attachments, Kanban blocker notifications, passwordless OTP client portal, and validation coverage.",,,,,
+Overall completion %,,100%,,,,,
+,,,,,,,
+Today's learning,,"Designing and implementing an Asana-grade visual design and interaction system (dark obsidian hero, pill selectors, creature teammates, Work Graph conversations), paired with end-to-end automated email dispatch for blockers and client deliverables, plus passwordless OTP client authentication.",,,,,
+Root blocker,,No active blocker.,,,,,
+Hurdle for tomorrow,,Verify end-to-end email delivery with production SMTP credentials and gather initial user feedback on the Asana-style client portal experience.,,,,,
+

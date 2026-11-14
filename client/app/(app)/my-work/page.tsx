@@ -3,7 +3,8 @@
 import { Layers, Square } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BlockedModal } from "../work-items/[id]/work-item-view";
+import { BlockerModal, type BlockerPayload } from "@/components/project/blocker-modal";
+import { CompleteClientModal, type CompleteClientPayload } from "@/components/project/complete-client-modal";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, TaskCheckbox, cn, formatDate } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/use-api";
@@ -87,19 +88,50 @@ export default function MyWorkPage() {
   const [includeDone, setIncludeDone] = useState(false);
   const [grouped, setGrouped] = useState(true);
   const { data, error, loading, reload } = useApi<WorkItem[]>("/work-items/my-work", { includeDone });
-  const [blocking, setBlocking] = useState<string | null>(null);
+  const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
+  const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+  const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const action = useAction();
 
-  const setStatus = (id: string, status: string, blockedReason?: string) =>
+  const setStatus = (id: string, status: string, extra?: Record<string, unknown>) =>
     action.run(async () => {
-      await api(`/work-items/${id}`, { method: "PATCH", body: { status, blockedReason } });
+      await api(`/work-items/${id}`, { method: "PATCH", body: { status, ...extra } });
       await reload();
     });
 
   const toggleComplete = (item: WorkItem) => {
     const isCompleted = item.status === "done" || item.status === "accepted";
+    if (!isCompleted && item.clientId) {
+      setCompletingItem(item);
+      return;
+    }
     const nextStatus = isCompleted ? "todo" : "done";
     setStatus(item._id, nextStatus);
+  };
+
+  const handleBlockConfirm = async (payload: BlockerPayload) => {
+    if (!blockingItem) return;
+    await setStatus(blockingItem._id, "blocked", payload);
+    setBlockingItem(null);
+  };
+
+  const handleCompleteConfirm = async (payload: CompleteClientPayload) => {
+    if (!completingItem) return;
+    let deliverableAttachmentId: string | undefined;
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append("file", payload.file);
+      formData.append("projectId", completingItem.projectId);
+      formData.append("workItemId", completingItem._id);
+      formData.append("visibility", "shared");
+      const att = await api<{ _id: string }>("/attachments", { method: "POST", body: formData });
+      deliverableAttachmentId = att._id;
+    }
+    await setStatus(completingItem._id, "done", {
+      clientDeliverableNote: payload.note,
+      deliverableAttachmentId,
+    });
+    setCompletingItem(null);
   };
 
   const items = data ?? [];
@@ -220,7 +252,16 @@ export default function MyWorkPage() {
                               value={i.status}
                               disabled={action.busy}
                               options={options}
-                              onChange={(e) => (e.target.value === "blocked" ? setBlocking(i._id) : setStatus(i._id, e.target.value))}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                if (next === "blocked") {
+                                  setBlockingItem(i);
+                                } else if (next === "done" && i.clientId) {
+                                  setCompletingItem(i);
+                                } else {
+                                  setStatus(i._id, next);
+                                }
+                              }}
                             />
                           </div>
                         </div>
@@ -234,15 +275,21 @@ export default function MyWorkPage() {
         </div>
       )}
 
-      <BlockedModal
-        open={!!blocking}
+      <BlockerModal
+        open={!!blockingItem}
+        item={blockingItem}
+        onClose={() => setBlockingItem(null)}
+        onConfirm={handleBlockConfirm}
         busy={action.busy}
-        onClose={() => setBlocking(null)}
-        onConfirm={(reason) => {
-          const id = blocking;
-          setBlocking(null);
-          if (id) setStatus(id, "blocked", reason);
-        }}
+      />
+
+      <CompleteClientModal
+        open={!!completingItem}
+        item={completingItem}
+        clientName={clients.data?.find((c) => c._id === completingItem?.clientId)?.name}
+        onClose={() => setCompletingItem(null)}
+        onConfirm={handleCompleteConfirm}
+        busy={action.busy}
       />
     </div>
   );

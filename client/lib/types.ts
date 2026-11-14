@@ -155,6 +155,10 @@ export type WorkItem = {
   blockedReason?: string;
   blockedByUserId?: string;
   blockedByEmail?: string;
+  blockedByName?: string;
+  clientEmail?: string;
+  clientDeliverableNote?: string;
+  deliverableAttachmentId?: string;
   needsReassignment?: boolean;
   project?: string;
   projectCode?: string;

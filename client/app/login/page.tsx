@@ -1,10 +1,11 @@
 "use client";
 
+import { ArrowLeft, KeyRound, Mail, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AuthCard } from "@/components/auth-card";
 import { QrCode } from "@/components/qr-code";
-import { Button, ErrorText, Field, Input } from "@/components/ui";
+import { Button, ErrorText, Field, Input, cn } from "@/components/ui";
 import { api, type Tokens } from "@/lib/api";
 import { useAction } from "@/lib/use-api";
 
@@ -60,17 +61,25 @@ export default function LoginPage() {
     run(async () => finish(await api<Tokens>("/auth/mfa/verify", { body: { mfaToken, code: code.trim() } })));
   };
 
-  const requestClientOtp = (e: React.FormEvent) => {
-    e.preventDefault();
+  const requestClientOtp = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!email.trim()) {
+      setError("Please enter your client email address.");
+      return;
+    }
     run(async () => {
-      await api("/auth/client/request-otp", { body: { email } });
+      await api("/auth/client/request-otp", { body: { email: email.trim() } });
       setStep("client-otp");
     });
   };
 
   const verifyClientOtp = (e: React.FormEvent) => {
     e.preventDefault();
-    run(async () => finish(await api<Tokens>("/auth/client/verify-otp", { body: { email, code: code.trim() } })));
+    if (!code.trim()) {
+      setError("Please enter the 6-digit one-time code.");
+      return;
+    }
+    run(async () => finish(await api<Tokens>("/auth/client/verify-otp", { body: { email: email.trim(), code: code.trim() } })));
   };
 
   const enable = (e: React.FormEvent) => {
@@ -81,6 +90,40 @@ export default function LoginPage() {
       setStep("recovery");
     });
   };
+
+  const isClientPortal = step === "client-email" || step === "client-otp";
+
+  const renderModeTabs = () => (
+    <div className="mb-5 flex rounded-lg border border-border bg-surface-2/60 p-1">
+      <button
+        type="button"
+        className={cn(
+          "flex-1 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer",
+          !isClientPortal ? "bg-surface text-foreground shadow-xs" : "text-muted hover:text-foreground",
+        )}
+        onClick={() => {
+          setError(null);
+          setStep("credentials");
+        }}
+      >
+        Team Workspace
+      </button>
+      <button
+        type="button"
+        className={cn(
+          "flex-1 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5",
+          isClientPortal ? "bg-surface text-foreground shadow-xs" : "text-muted hover:text-foreground",
+        )}
+        onClick={() => {
+          setError(null);
+          setStep("client-email");
+        }}
+      >
+        <Sparkles className="size-3 text-accent" />
+        Client Portal (OTP)
+      </button>
+    </div>
+  );
 
   if (step === "verify") {
     return (
@@ -96,22 +139,6 @@ export default function LoginPage() {
           <button type="button" className="w-full text-center text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("credentials")}>
             Back to sign in
           </button>
-        </form>
-      </AuthCard>
-    );
-  }
-
-  if (step === "client-email" || step === "client-otp") {
-    return (
-      <AuthCard title="Client sign in" subtitle={step === "client-otp" ? "Enter the one-time code sent to your email." : "We will email you a one-time login code."}>
-        <form onSubmit={step === "client-otp" ? verifyClientOtp : requestClientOtp} className="space-y-4">
-          <Field label="Email">
-            <Input type="email" autoFocus={step === "client-email"} value={email} onChange={(e) => setEmail(e.target.value)} required disabled={step === "client-otp"} />
-          </Field>
-          {step === "client-otp" && <Field label="One-time code"><Input autoFocus value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} required /></Field>}
-          <ErrorText error={error} />
-          <Button className="w-full" disabled={busy}>{busy ? "Working…" : step === "client-otp" ? "Sign in" : "Email me a code"}</Button>
-          <button type="button" className="w-full text-center text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("credentials")}>Back to sign in</button>
         </form>
       </AuthCard>
     );
@@ -160,8 +187,97 @@ export default function LoginPage() {
     );
   }
 
+  if (isClientPortal) {
+    return (
+      <AuthCard
+        title={step === "client-otp" ? "Enter your one-time code" : "Client Portal Sign In"}
+        subtitle={
+          step === "client-otp"
+            ? `We sent a 6-digit verification code to ${email}`
+            : "Passwordless sign in for clients. Enter your email to receive an instant login code."
+        }
+      >
+        {renderModeTabs()}
+
+        {step === "client-email" ? (
+          <form onSubmit={requestClientOtp} className="space-y-4">
+            <Field label="Client work email">
+              <div className="relative">
+                <Mail className="absolute left-2.5 top-2.5 size-4 text-muted pointer-events-none" />
+                <Input
+                  className="pl-8"
+                  type="email"
+                  autoFocus
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </div>
+            </Field>
+
+            <div className="rounded-lg bg-surface-2/60 border border-border p-3 text-xs text-muted leading-relaxed">
+              New client? Once your project manager onboards your account, you can access your portal here anytime without remembering a password.
+            </div>
+
+            <ErrorText error={error} />
+
+            <Button variant="accent" className="h-10 w-full font-semibold shadow-xs" disabled={busy}>
+              {busy ? "Sending code…" : "Send 6-digit login code"}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={verifyClientOtp} className="space-y-4">
+            <Field label="6-Digit Verification Code">
+              <div className="relative">
+                <KeyRound className="absolute left-2.5 top-2.5 size-4 text-muted pointer-events-none" />
+                <Input
+                  className="pl-8 text-center font-mono text-base tracking-[0.25em]"
+                  autoFocus
+                  placeholder="123456"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                />
+              </div>
+            </Field>
+
+            <ErrorText error={error} />
+
+            <Button variant="accent" className="h-10 w-full font-semibold shadow-xs" disabled={busy}>
+              {busy ? "Verifying…" : "Sign in to Client Portal"}
+            </Button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                className="text-muted hover:text-foreground cursor-pointer flex items-center gap-1"
+                onClick={() => setStep("client-email")}
+              >
+                <ArrowLeft className="size-3" /> Change email
+              </button>
+              <button
+                type="button"
+                className="text-accent hover:underline cursor-pointer"
+                disabled={busy}
+                onClick={() => requestClientOtp()}
+              >
+                Resend code
+              </button>
+            </div>
+          </form>
+        )}
+      </AuthCard>
+    );
+  }
+
   return (
-    <AuthCard title="Welcome back" subtitle="Sign in to your Marichi Orbit account.">
+    <AuthCard title="Welcome back" subtitle="Sign in to your Marichi Orbit team workspace.">
+      {renderModeTabs()}
+
       <form onSubmit={login} className="space-y-4">
         <Field label="Email">
           <Input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
@@ -181,9 +297,6 @@ export default function LoginPage() {
         <Button variant="accent" className="h-10 w-full font-semibold shadow-xs" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
-        <button type="button" className="w-full text-center text-xs text-muted hover:text-foreground cursor-pointer" onClick={() => setStep("client-email")}>
-          Sign in as a client with email OTP
-        </button>
         {providers.length > 0 && (
           <>
             <div className="flex items-center gap-3 text-xs text-muted">

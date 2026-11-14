@@ -108,11 +108,15 @@ export async function requestClientOtp(email: string) {
   const normalizedEmail = email.toLowerCase();
   let user = await User.findOne({ email: normalizedEmail, isExternal: true, status: "active" });
   if (!user) {
-    const client = await Client.findOne({ email: normalizedEmail, status: "active" }).lean();
+    let client = await Client.findOne({ email: normalizedEmail, status: "active" }).lean();
+    if (!client) {
+      client = await Client.findOne({ "contacts.email": normalizedEmail, status: "active" }).lean();
+    }
     if (client) {
+      const contactName = client.contacts?.find((c: any) => c.email?.toLowerCase() === normalizedEmail)?.name || client.name;
       const role = await Role.findOne({ baseRoleCode: "CL", isExternal: true, status: "active", $or: [{ orgId: null }, { orgId: client.orgId }] }).sort({ orgId: -1 }).lean();
       if (!role) throw new HttpError(422, "Client role is not configured");
-      user = await User.create({ orgId: client.orgId, name: client.name, email: normalizedEmail, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
+      user = await User.create({ orgId: client.orgId, name: contactName, email: normalizedEmail, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
       await RoleBinding.create({ orgId: client.orgId, userId: user._id, roleId: role._id, roleCode: role.code, scopeType: "client", scopeId: client._id });
     }
   }

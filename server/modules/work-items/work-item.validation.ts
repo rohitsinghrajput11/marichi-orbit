@@ -28,6 +28,11 @@ export const createWorkItemSchema = z.object({
   severity: z.enum(["critical", "major", "minor", "trivial"]).optional(),
   stepsToReproduce: z.string().max(10000).optional(),
   environment: z.string().max(500).optional(),
+  blockedReason: z.string().max(1000).optional(),
+  blockedByUserId: objectId.optional(),
+  blockedByEmail: z.string().email().optional(),
+  blockedByName: z.string().max(200).optional(),
+  clientEmail: z.string().email().optional(),
   customFields: z.record(z.string(), z.any()).optional(),
 });
 
@@ -54,7 +59,11 @@ export const updateWorkItemSchema = z.object({
   severity: z.enum(["critical", "major", "minor", "trivial"]).optional(),
   blockedReason: z.string().max(1000).optional(),
   blockedByUserId: objectId.nullable().optional(),
-  blockedByEmail: z.email().nullable().optional(),
+  blockedByEmail: z.string().email().nullable().optional(),
+  blockedByName: z.string().max(200).nullable().optional(),
+  clientEmail: z.string().email().nullable().optional(),
+  clientDeliverableNote: z.string().max(10000).nullable().optional(),
+  deliverableAttachmentId: objectId.nullable().optional(),
   customFields: z.record(z.string(), z.any()).optional(),
 });
 

@@ -279,6 +279,107 @@ function PrivateNotepad() {
   );
 }
 
+function AiTeammatesWidget() {
+  const [activeAgent, setActiveAgent] = useState("Beacon");
+  const [response, setResponse] = useState<string | null>(null);
+
+  const agents = [
+    { name: "Beacon", role: "Work Graph Copilot", eyes: "✨", bg: "from-[#f06a6a] to-amber-500" },
+    { name: "Launch Coordinator", role: "Predictable Releases", eyes: "^ ^", bg: "bg-[#ff4f79]" },
+    { name: "Portfolio Advisor", role: "Risk Detection", eyes: "> <", bg: "bg-[#be4bdb]" },
+    { name: "Compliance Manager", role: "Audit Guard", eyes: "• •", bg: "bg-[#0ca678]" },
+    { name: "Client Liaison", role: "Portal Deliverables", eyes: "◕ ◕", bg: "bg-[#228be6]" },
+  ];
+
+  const handleAsk = (query: string) => {
+    if (query.includes("blocker")) {
+      setResponse("Scanning project items... 1 blocker detected on Marketing landing page copy approval: awaiting API credentials from Sarah Connor. An action-required email has been sent.");
+    } else if (query.includes("client")) {
+      setResponse("Client Portal status: External clients are onboarded with Passwordless OTP access. 1 deliverable awaiting review in Acme Corp workspace.");
+    } else {
+      setResponse("Work Graph analysis: All sprint milestones are on schedule. Team velocity is at 94% with 0 overdue items this cycle.");
+    }
+  };
+
+  return (
+    <Card className="overflow-hidden border border-border/80 bg-gradient-to-b from-white to-[#fbfcfd] p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-xl bg-gradient-to-tr from-[#f06a6a] to-amber-500 font-bold text-xs text-white shadow-xs">
+            ✨
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[13.5px] font-bold text-foreground">AI Teammates</span>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">Active in Work Graph</span>
+            </div>
+            <p className="text-[11.5px] text-muted">Pre-built AI agents collaborating directly on your tasks and blockers</p>
+          </div>
+        </div>
+
+        {/* Agent Avatars */}
+        <div className="flex items-center gap-1.5">
+          {agents.map((ag) => (
+            <button
+              key={ag.name}
+              type="button"
+              onClick={() => {
+                setActiveAgent(ag.name);
+                setResponse(null);
+              }}
+              title={`${ag.name} · ${ag.role}`}
+              className={cn(
+                "flex size-7 items-center justify-center rounded-lg text-white font-mono text-[10px] font-bold shadow-xs transition-transform cursor-pointer hover:scale-110",
+                ag.bg.startsWith("from-") ? `bg-gradient-to-tr ${ag.bg}` : ag.bg,
+                activeAgent === ag.name ? "ring-2 ring-accent scale-105" : "opacity-80"
+              )}
+            >
+              {ag.eyes}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted font-medium">Ask {activeAgent}:</span>
+          <button
+            type="button"
+            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            onClick={() => handleAsk("Check active blockers")}
+          >
+            Check active blockers
+          </button>
+          <button
+            type="button"
+            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            onClick={() => handleAsk("Summarize client deliverables")}
+          >
+            Summarize client deliverables
+          </button>
+          <button
+            type="button"
+            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            onClick={() => handleAsk("Analyze sprint velocity")}
+          >
+            Analyze sprint velocity
+          </button>
+        </div>
+
+        {response && (
+          <div className="mt-3 rounded-xl border border-accent/25 bg-accent/5 p-3 text-xs leading-relaxed text-foreground">
+            <div className="flex items-center gap-1.5 font-semibold text-accent mb-1">
+              <span>✨ {activeAgent}</span>
+              <span className="text-[10px] text-muted font-normal">just now</span>
+            </div>
+            {response}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 const muted = (text?: string) => <span className="hidden text-xs text-muted sm:inline">{text}</span>;
 
 export default function DashboardPage() {
@@ -509,6 +610,8 @@ export default function DashboardPage() {
         </div>
       </div>
       </div>
+
+      <AiTeammatesWidget />
 
       {noProjects && !client && (
         <Card className="border-[#eadff5] bg-[#fcf9ff] p-6 shadow-none">

@@ -77,6 +77,10 @@ const TRACKED_FIELDS = [
   "blockedReason",
   "blockedByUserId",
   "blockedByEmail",
+  "blockedByName",
+  "clientEmail",
+  "clientDeliverableNote",
+  "deliverableAttachmentId",
   "severity",
   "customFields",
 ];
@@ -339,18 +343,34 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   if (item.status === "done" && workItem.status !== "done") {
     await notifyClientMembersOfCompletion(user, item, project);
   }
-  if (item.status === "blocked" && workItem.status !== "blocked" && item.blockedByUserId) {
-    await notify({
-      userIds: [item.blockedByUserId],
-      orgId: user.orgId,
-      type: "work_item_blocked",
-      title: `${item.key} needs your help: ${item.title}`,
-      message: `${item.key} is blocked${item.blockedReason ? `: ${item.blockedReason}` : "."}`,
-      entityType: "WorkItem",
-      entityId: item._id,
-      projectId: project._id,
-      skipUserId: user.id,
-    });
+  if (item.status === "blocked" && workItem.status !== "blocked") {
+    if (item.blockedByUserId) {
+      await notify({
+        userIds: [item.blockedByUserId],
+        orgId: user.orgId,
+        type: "work_item_blocked",
+        title: `${item.key} needs your help: ${item.title}`,
+        message: `${item.key} is blocked${item.blockedReason ? `: ${item.blockedReason}` : "."}`,
+        entityType: "WorkItem",
+        entityId: item._id,
+        projectId: project._id,
+        skipUserId: user.id,
+      });
+    }
+    let emailTo = item.blockedByEmail;
+    let recipientName = item.blockedByName || "Team Member";
+    if (!emailTo && item.blockedByUserId) {
+      const blockedUser = await User.findById(item.blockedByUserId).select("email name").lean();
+      if (blockedUser?.email) {
+        emailTo = blockedUser.email;
+        if (!item.blockedByName && blockedUser.name) recipientName = blockedUser.name;
+      }
+    }
+    if (emailTo) {
+      const subject = `Action Required: Blocker on ${item.key} · ${item.title}`;
+      const body = `Hi ${recipientName},\n\nYou have been listed as the person who can help unblock task "${item.title}" (${item.key}) in project "${project.name}".\n\nBlocker Reason:\n"${item.blockedReason || "No details provided"}"\n\nFlagged by: ${user.name || user.email}\n\nPlease review and help unblock this task:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/work-items/${item._id}\n\nThank you!`;
+      await sendEmail(emailTo, subject, body);
+    }
   }
   return item;
 }
@@ -370,8 +390,8 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
   })
     .select("userId")
     .lean();
-  const clientUsers = await User.find({ orgId: project.orgId, clientId, isExternal: true, status: "active" }).select("_id").lean();
-  const client = await Client.findOne({ _id: clientId, orgId: project.orgId }).select("email").lean();
+  const clientUsers = await User.find({ orgId: project.orgId, clientId, isExternal: true, status: "active" }).select("_id email name").lean();
+  const client = await Client.findOne({ _id: clientId, orgId: project.orgId }).select("email contacts name").lean();
 
   await notify({
     userIds: [...bindings.map((binding) => binding.userId), ...clientUsers.map((clientUser) => clientUser._id)],
@@ -384,8 +404,33 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
     projectId: project._id,
     skipUserId: user.id,
   });
-  if (client?.email && !clientUsers.length) {
-    await sendEmail(client.email, `${item.key} completed: ${item.title}`, `${item.key} in ${project.name} was marked as done.\n\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login`);
+
+  const emails = new Set<string>();
+  if (item.clientEmail) emails.add(item.clientEmail.toLowerCase());
+  if (client?.email) emails.add(client.email.toLowerCase());
+  if (Array.isArray(client?.contacts)) {
+    for (const c of client.contacts) {
+      if (c.email) emails.add(c.email.toLowerCase());
+    }
+  }
+  for (const cu of clientUsers) {
+    if (cu.email) emails.add(cu.email.toLowerCase());
+  }
+
+  let attachmentInfo = "";
+  if (item.deliverableAttachmentId) {
+    const att = await Attachment.findById(item.deliverableAttachmentId).select("fileName").lean();
+    if (att) {
+      attachmentInfo = `\nAttached Deliverable: ${att.fileName}\nDownload: ${process.env.APP_BASE_URL ?? "http://localhost:3000"}/api/v1/attachments/${att._id}/download\n`;
+    }
+  }
+
+  const noteInfo = item.clientDeliverableNote ? `\nDeliverable Note from Team:\n"${item.clientDeliverableNote}"\n` : "";
+  const subject = `Task Completed: ${item.key} · ${item.title}`;
+  const body = `Hi,\n\nThe task "${item.title}" (${item.key}) in project "${project.name}" has been completed by ${user.name || "the team"}.\n${noteInfo}${attachmentInfo}\nYou can log in to your client portal to review this item and download deliverables:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n\nThank you!`;
+
+  for (const email of emails) {
+    await sendEmail(email, subject, body);
   }
 }
 

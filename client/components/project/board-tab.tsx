@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, cn, formatDate, labelize } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, cn, formatDate, labelize } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { refName, type Project, type Sprint, type WorkItem } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
 import { ProgressBar } from "./overview-tab";
 import { CreateItemModal, ITEMS_CHANGED, ITEM_TRANSITIONS, useItemsChanged, useProjectMembers } from "./work-items-tab";
+import { BlockerModal, type BlockerPayload } from "./blocker-modal";
+import { CompleteClientModal, type CompleteClientPayload } from "./complete-client-modal";
 
 const COLUMNS = ["todo", "in_progress", "in_review", "blocked", "done"];
 const STATUS_COLUMNS = ["backlog", "todo", "in_progress", "in_review", "blocked", "done"];
@@ -66,28 +68,68 @@ function SprintBoards({ project }: { project: Project }) {
       <div className="mb-4 flex items-center gap-3">
         <Select className="w-72" value={sprintId} onChange={(e) => setPicked(e.target.value)} options={list.map((s) => ({ value: s._id, label: `${s.name} (${labelize(s.status)})` }))} />
       </div>
-      <SprintBoard key={sprintId} sprintId={sprintId} />
+      <SprintBoard key={sprintId} sprintId={sprintId} project={project} />
     </div>
   );
 }
 
-function SprintBoard({ sprintId }: { sprintId: string }) {
+function SprintBoard({ sprintId, project }: { sprintId: string; project: Project }) {
   const { data, error, loading, reload } = useApi<Board>(`/sprints/${sprintId}/board`);
+  const members = useProjectMembers(project._id);
+  const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const { busy, error: moveError, run } = useAction();
+  const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
+  const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+
   useItemsChanged(reload);
 
   const move = (item: WorkItem, status: string) => {
-    let blockedReason: string | undefined;
     if (status === "blocked") {
-      const reason = prompt(`Why is ${item.key} blocked?`);
-      if (!reason) return;
-      blockedReason = reason;
+      setBlockingItem(item);
+      return;
     }
-    const blockedByEmail = status === "blocked" ? prompt("Email of the person who can resolve this blocker (optional):") || undefined : undefined;
+    if (status === "done" && (item.clientId || project.clientId)) {
+      setCompletingItem(item);
+      return;
+    }
     run(async () => {
-      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason, blockedByEmail } });
+      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status } });
       await reload();
     });
+  };
+
+  const handleBlockConfirm = async (payload: BlockerPayload) => {
+    if (!blockingItem) return;
+    await api(`/work-items/${blockingItem._id}`, {
+      method: "PATCH",
+      body: { status: "blocked", ...payload },
+    });
+    setBlockingItem(null);
+    await reload();
+  };
+
+  const handleCompleteConfirm = async (payload: CompleteClientPayload) => {
+    if (!completingItem) return;
+    let deliverableAttachmentId: string | undefined;
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append("file", payload.file);
+      formData.append("projectId", project._id);
+      formData.append("workItemId", completingItem._id);
+      formData.append("visibility", "shared");
+      const att = await api<{ _id: string }>("/attachments", { method: "POST", body: formData });
+      deliverableAttachmentId = att._id;
+    }
+    await api(`/work-items/${completingItem._id}`, {
+      method: "PATCH",
+      body: {
+        status: "done",
+        clientDeliverableNote: payload.note,
+        deliverableAttachmentId,
+      },
+    });
+    setCompletingItem(null);
+    await reload();
   };
 
   if (loading && !data) return <Spinner />;
@@ -95,6 +137,7 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
   if (!data) return null;
 
   const extra = Object.keys(data.columns).filter((c) => !COLUMNS.includes(c) && data.columns[c].length);
+  const clientName = clients.data?.find((c) => c._id === (completingItem?.clientId || project.clientId))?.name;
 
   return (
     <div className="space-y-4">
@@ -128,12 +171,27 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
                 {items.map((item) => (
                   <div key={item._id} className={cn("rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card", busy && "opacity-70")}>
                     <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                      <span className="font-mono text-[11px] font-medium">{item.key}</span>
-                      <span className="text-[11px]">{labelize(item.type)}</span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <TaskCheckbox
+                          checked={item.status === "done" || item.status === "accepted"}
+                          onChange={() => move(item, item.status === "done" ? "todo" : "done")}
+                        />
+                        <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+                        <span className="text-[11px]">{labelize(item.type)}</span>
+                      </div>
                     </div>
-                    <Link href={`/work-items/${item._id}`} className="mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors">
+                    <Link href={`/work-items/${item._id}`} className={cn("mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors", item.status === "done" && "line-through text-muted")}>
                       {item.title}
                     </Link>
+                    {item.status === "blocked" && item.blockedReason && (
+                      <div className="mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-[11.5px] text-amber-900 dark:text-amber-200">
+                        <div className="font-semibold">Blocker: {item.blockedReason}</div>
+                        {item.blockedByName && <div className="text-[10.5px] text-muted">Awaiting: {item.blockedByName}</div>}
+                      </div>
+                    )}
                     <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
                       {item.priority && <Badge>{item.priority}</Badge>}
                       {item.storyPoints !== undefined && <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">{item.storyPoints} pts</span>}
@@ -160,6 +218,24 @@ function SprintBoard({ sprintId }: { sprintId: string }) {
           );
         })}
       </div>
+
+      <BlockerModal
+        open={!!blockingItem}
+        item={blockingItem}
+        members={members}
+        onClose={() => setBlockingItem(null)}
+        onConfirm={handleBlockConfirm}
+        busy={busy}
+      />
+
+      <CompleteClientModal
+        open={!!completingItem}
+        item={completingItem}
+        clientName={clientName}
+        onClose={() => setCompletingItem(null)}
+        onConfirm={handleCompleteConfirm}
+        busy={busy}
+      />
     </div>
   );
 }
@@ -172,7 +248,11 @@ export function StatusBoard({ project }: { project: Project }) {
   const [over, setOver] = useState("");
   const [creatingIn, setCreatingIn] = useState("");
   const [editingLimits, setEditingLimits] = useState(false);
+  const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
+  const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+
   const members = useProjectMembers(project._id);
+  const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const { data, error, loading, reload, setData } = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { status: BOARD_STATUSES, assigneeId, sort: "-updatedAt", limit: 100 });
   const counts = useApi<{ groups: { _id: string; count: number }[] }>(`/projects/${project._id}/work-items`, { status: BOARD_STATUSES, groupBy: "status" });
   const reloadCounts = counts.reload;
@@ -188,21 +268,62 @@ export function StatusBoard({ project }: { project: Project }) {
     can("project.settings.manage") || !!me?.bindings.some((b) => MANAGER_ROLES.includes(b.roleCode) && (b.scopeType !== "project" || b.projectId === project._id || b.scopeId === project._id));
 
   const move = (item: WorkItem, status: string) => {
-    let blockedReason: string | undefined;
     if (status === "blocked") {
-      const reason = prompt(`Why is ${item.key} blocked?`);
-      if (!reason) return;
-      blockedReason = reason;
+      setBlockingItem(item);
+      return;
     }
-    const blockedByEmail = status === "blocked" ? prompt("Email of the person who can resolve this blocker (optional):") || undefined : undefined;
+    if (status === "done" && (item.clientId || project.clientId)) {
+      setCompletingItem(item);
+      return;
+    }
     if (data) setData({ ...data, items: data.items.map((i) => (i._id === item._id ? { ...i, status } : i)) });
     run(async () => {
       try {
-        await api(`/work-items/${item._id}`, { method: "PATCH", body: { status, blockedReason, blockedByEmail } });
+        await api(`/work-items/${item._id}`, { method: "PATCH", body: { status } });
       } finally {
         reloadAll();
       }
     });
+  };
+
+  const handleBlockConfirm = async (payload: BlockerPayload) => {
+    if (!blockingItem) return;
+    try {
+      await api(`/work-items/${blockingItem._id}`, {
+        method: "PATCH",
+        body: { status: "blocked", ...payload },
+      });
+    } finally {
+      setBlockingItem(null);
+      reloadAll();
+    }
+  };
+
+  const handleCompleteConfirm = async (payload: CompleteClientPayload) => {
+    if (!completingItem) return;
+    try {
+      let deliverableAttachmentId: string | undefined;
+      if (payload.file) {
+        const formData = new FormData();
+        formData.append("file", payload.file);
+        formData.append("projectId", project._id);
+        formData.append("workItemId", completingItem._id);
+        formData.append("visibility", "shared");
+        const att = await api<{ _id: string }>("/attachments", { method: "POST", body: formData });
+        deliverableAttachmentId = att._id;
+      }
+      await api(`/work-items/${completingItem._id}`, {
+        method: "PATCH",
+        body: {
+          status: "done",
+          clientDeliverableNote: payload.note,
+          deliverableAttachmentId,
+        },
+      });
+    } finally {
+      setCompletingItem(null);
+      reloadAll();
+    }
   };
 
   const drop = (status: string) => {
@@ -219,6 +340,7 @@ export function StatusBoard({ project }: { project: Project }) {
   const countOf = (status: string) => counts.data?.groups?.find((g) => g._id === status)?.count ?? items.filter((i) => i.status === status).length;
   const columns = countOf("rejected") > 0 ? [...STATUS_COLUMNS, "rejected"] : STATUS_COLUMNS;
   const allowed = (status: string) => !!dragging && dragging.status !== status && (ITEM_TRANSITIONS[dragging.status] ?? []).includes(status);
+  const clientName = clients.data?.find((c) => c._id === (completingItem?.clientId || project.clientId))?.name;
 
   return (
     <div className="space-y-3">
@@ -229,7 +351,7 @@ export function StatusBoard({ project }: { project: Project }) {
             Showing {items.length} most recently updated of {data.total}
           </span>
         )}
-        <span className="ml-auto text-xs text-muted">Drag cards between columns · press C to add</span>
+        <span className="ml-auto text-xs text-muted">Drag cards between columns · click checkbox or menu to transition</span>
         {canManage && (
           <Button variant="secondary" size="sm" onClick={() => setEditingLimits(true)}>
             Limits
@@ -249,22 +371,21 @@ export function StatusBoard({ project }: { project: Project }) {
               key={col}
               className={cn(
                 "flex flex-col rounded-2xl bg-surface-2/40 border border-border/70 p-3 transition-colors",
-                exceeded && "bg-danger/10 ring-2 ring-danger/50",
-                allowed(col) && "ring-2 ring-accent/30",
-                over === col && allowed(col) && "bg-accent/10",
+                over === col && allowed(col) && "bg-surface-2/80 ring-2 ring-accent/60",
+                over === col && !allowed(col) && "ring-2 ring-danger/40",
+                exceeded && "border-danger/40",
               )}
               onDragOver={(e) => {
-                if (!allowed(col)) return;
                 e.preventDefault();
-                if (over !== col) setOver(col);
+                setOver(col);
               }}
-              onDragLeave={() => over === col && setOver("")}
+              onDragLeave={() => setOver((prev) => (prev === col ? "" : prev))}
               onDrop={(e) => {
                 e.preventDefault();
                 drop(col);
               }}
             >
-              <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+              <div className="mb-2.5 flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">
                   <Badge>{col}</Badge>
                   <span className={cn("rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums", limit && count >= limit ? "text-danger bg-danger/10" : "text-muted")} title={limit ? "Items / WIP limit" : undefined}>
@@ -299,12 +420,27 @@ export function StatusBoard({ project }: { project: Project }) {
                   >
                     <div className="rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card">
                       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                        <span className="font-mono text-[11px] font-medium">{item.key}</span>
-                        <span className="text-[11px]">{labelize(item.type)}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <TaskCheckbox
+                            checked={item.status === "done" || item.status === "accepted"}
+                            onChange={() => move(item, item.status === "done" ? "todo" : "done")}
+                          />
+                          <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+                          <span className="text-[11px]">{labelize(item.type)}</span>
+                        </div>
                       </div>
-                      <Link href={`/work-items/${item._id}`} className="mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors" draggable={false}>
+                      <Link href={`/work-items/${item._id}`} className={cn("mb-2.5 block text-[13.5px] font-semibold text-foreground hover:text-accent transition-colors", item.status === "done" && "line-through text-muted")} draggable={false}>
                         {item.title}
                       </Link>
+                      {item.status === "blocked" && item.blockedReason && (
+                        <div className="mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-[11.5px] text-amber-900 dark:text-amber-200">
+                          <div className="font-semibold">Blocker: {item.blockedReason}</div>
+                          {item.blockedByName && <div className="text-[10.5px] text-muted">Awaiting: {item.blockedByName}</div>}
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         {item.priority && <Badge>{item.priority}</Badge>}
                         {item.needsReassignment && <Badge tone="red">Needs reassignment</Badge>}
@@ -347,6 +483,24 @@ export function StatusBoard({ project }: { project: Project }) {
           }}
         />
       )}
+
+      <BlockerModal
+        open={!!blockingItem}
+        item={blockingItem}
+        members={members}
+        onClose={() => setBlockingItem(null)}
+        onConfirm={handleBlockConfirm}
+        busy={busy}
+      />
+
+      <CompleteClientModal
+        open={!!completingItem}
+        item={completingItem}
+        clientName={clientName}
+        onClose={() => setCompletingItem(null)}
+        onConfirm={handleCompleteConfirm}
+        busy={busy}
+      />
     </div>
   );
 }

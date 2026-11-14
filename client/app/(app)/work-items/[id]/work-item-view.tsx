@@ -12,11 +12,11 @@ import { PRIORITIES, WORK_ITEM_STATUSES, type Attachment, type Comment, type Ref
 
 type FieldDef = { key: string; label: string; type: string; options?: string[]; required?: boolean };
 type Detail = WorkItem & { watcherIds?: string[]; archivedAt?: string; convertedToId?: string; clientDecision?: string; customFields?: Record<string, unknown>; customFieldDefs?: FieldDef[] };
-type Person = { _id: string; name: string };
+type Person = { _id: string; name: string; email?: string };
 type CommentRow = Comment & { mentionIds?: Ref[] };
 type ProjectRow = { _id: string; name: string; code: string; type: string };
 type CheckItem = { text: string; done: boolean };
-type MemberRow = { userId?: Ref | string | null; user?: { _id?: string; name?: string } };
+type MemberRow = { userId?: (Ref & { email?: string }) | string | null; user?: { _id?: string; name?: string; email?: string } };
 type Activity = { kind: "change" | "comment"; at: string; actor?: Ref; action?: string; changes?: { field: string; oldValue: unknown; newValue: unknown }[]; content?: string; visibility?: string };
 type Review = { _id: string; submittedBy?: Ref; decidedBy?: Ref; note?: string; decision: string; reason?: string; decidedAt?: string; createdAt: string };
 type SearchItem = { _id: string; key: string; title: string; status: string };
@@ -181,13 +181,13 @@ function usePeople(projectId?: string) {
         const members = await api<MemberRow[]>(`/projects/${projectId}/members`);
         for (const m of members) {
           const u = m.userId && typeof m.userId === "object" ? m.userId : m.user;
-          if (u?._id) list.push({ _id: u._id, name: u.name ?? "—" });
+          if (u?._id) list.push({ _id: u._id, name: u.name ?? "—", email: u.email });
         }
       } catch {}
       if (list.length === 0) {
         try {
           const res = await api<Paged<User>>("/users", { query: { limit: 100 } });
-          list = res.items.map((u) => ({ _id: u._id, name: u.name }));
+          list = res.items.map((u) => ({ _id: u._id, name: u.name, email: u.email }));
         } catch {}
       }
       const unique = list.filter((p, i) => list.findIndex((q) => q._id === p._id) === i).sort((a, b) => a.name.localeCompare(b.name));
@@ -200,32 +200,58 @@ function usePeople(projectId?: string) {
   return people;
 }
 
-export function BlockedModal({ open, onClose, onConfirm, people, busy }: { open: boolean; onClose: () => void; onConfirm: (reason: string, blockedByUserId?: string) => void; people?: Person[]; busy?: boolean }) {
+export function BlockedModal({ open, onClose, onConfirm, people, busy }: { open: boolean; onClose: () => void; onConfirm: (reason: string, blockedByUserId?: string, blockedByEmail?: string, blockedByName?: string) => void; people?: Person[]; busy?: boolean }) {
   const [reason, setReason] = useState("");
   const [blockedByUserId, setBlockedByUserId] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+
+  const handleSelect = (userId: string) => {
+    setBlockedByUserId(userId);
+    const p = people?.find((x) => x._id === userId);
+    if (p) {
+      setName(p.name);
+      if (p.email) setEmail(p.email);
+    }
+  };
+
   return (
     <Modal open={open} onClose={onClose} title="Mark as blocked">
       <form
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onConfirm(reason.trim(), blockedByUserId || undefined);
+          onConfirm(reason.trim(), blockedByUserId || undefined, email.trim() || undefined, name.trim() || undefined);
           setReason("");
           setBlockedByUserId("");
+          setEmail("");
+          setName("");
         }}
       >
         <Field label="What is blocking this item?">
           <Textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={1000} />
         </Field>
-        <Field label="Person who can resolve it (optional)">
-          <Select value={blockedByUserId} onChange={(e) => setBlockedByUserId(e.target.value)} options={(people ?? []).map((p) => ({ value: p._id, label: p.name }))} placeholder="Choose a person to notify" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Person who can resolve it (optional)">
+            <Select
+              value={blockedByUserId}
+              onChange={(e) => handleSelect(e.target.value)}
+              options={[{ value: "", label: "Choose a person..." }, ...(people ?? []).map((p) => ({ value: p._id, label: p.email ? `${p.name} (${p.email})` : p.name }))]}
+            />
+          </Field>
+          <Field label="Person's name (optional)">
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. John Doe" />
+          </Field>
+        </div>
+        <Field label="Person's email address" hint="We will email this person alerting them to resolve the blocker">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@example.com" />
         </Field>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" disabled={busy || !reason.trim()}>
-            Block item
+            {busy ? "Blocking…" : "Block item & send email"}
           </Button>
         </div>
       </form>
@@ -233,12 +259,16 @@ export function BlockedModal({ open, onClose, onConfirm, people, busy }: { open:
   );
 }
 
-function CompleteModal({ open, onClose, onConfirm, busy }: { open: boolean; onClose: () => void; onConfirm: (file?: File) => void; busy?: boolean }) {
+function CompleteModal({ open, onClose, onConfirm, busy }: { open: boolean; onClose: () => void; onConfirm: (file?: File, note?: string) => void; busy?: boolean }) {
   const [file, setFile] = useState<File>();
+  const [note, setNote] = useState("");
   return (
     <Modal open={open} onClose={onClose} title="Complete client work item">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onConfirm(file); }}>
-        <p className="text-sm text-muted">The client will be notified when this item is marked done. Attach the deliverable if there is one.</p>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onConfirm(file, note.trim() || undefined); }}>
+        <p className="text-sm text-muted">The client will be notified when this item is marked done. Attach deliverables and provide notes for the client.</p>
+        <Field label="Deliverable note for client (optional)">
+          <Textarea rows={3} placeholder="Notes, instructions or deliverable summary..." value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
         <Field label="Attachment (optional)" hint="It will be shared with the client">
           <Input type="file" onChange={(e) => setFile(e.target.files?.[0])} />
         </Field>
@@ -284,17 +314,19 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
       await reload();
     });
 
-  const complete = (file?: File) =>
+  const complete = (file?: File, note?: string) =>
     action.run(async () => {
+      let deliverableAttachmentId: string | undefined;
       if (file) {
         const form = new FormData();
         form.append("projectId", item.projectId);
         form.append("workItemId", item._id);
         form.append("visibility", "shared");
         form.append("file", file);
-        await api("/attachments", { body: form });
+        const att = await api<{ _id: string }>("/attachments", { body: form });
+        deliverableAttachmentId = att._id;
       }
-      await api(`/work-items/${id}`, { method: "PATCH", body: { status: "done" } });
+      await api(`/work-items/${id}`, { method: "PATCH", body: { status: "done", clientDeliverableNote: note, deliverableAttachmentId } });
       setCompleting(false);
       await reload();
     });
@@ -474,9 +506,9 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
         people={people}
         busy={action.busy}
         onClose={() => setBlocking(false)}
-        onConfirm={async (blockedReason, blockedByUserId) => {
+        onConfirm={async (blockedReason, blockedByUserId, blockedByEmail, blockedByName) => {
           setBlocking(false);
-          await save({ status: "blocked", blockedReason, blockedByUserId });
+          await save({ status: "blocked", blockedReason, blockedByUserId, blockedByEmail, blockedByName });
         }}
       />
       <CompleteModal open={completing} busy={action.busy} onClose={() => setCompleting(false)} onConfirm={complete} />

@@ -76,18 +76,24 @@ export async function createClient(user: AuthUser, data: any) {
   if (grants.every((g) => g.conditions.includes("billing_fields_only"))) {
     throw new HttpError(403, "Finance can only edit billing fields of existing clients");
   }
-  if (data.email && (await User.exists({ email: data.email.toLowerCase() }))) {
+  const targetEmail = data.email?.toLowerCase().trim() || data.contacts?.find((c: any) => c.email)?.email?.toLowerCase().trim();
+  const targetName = data.email ? data.name : (data.contacts?.find((c: any) => c.email)?.name || data.name);
+  if (targetEmail && (await User.exists({ email: targetEmail }))) {
     throw new HttpError(409, "A user with this client email already exists");
   }
-  const clientRole = data.email
+  const clientRole = targetEmail
     ? await Role.findOne({ baseRoleCode: "CL", isExternal: true, status: "active", $or: [{ orgId: null }, { orgId: user.orgId }] }).sort({ orgId: -1 }).lean()
     : null;
-  if (data.email && !clientRole) throw new HttpError(422, "Client role is not configured");
+  if (targetEmail && !clientRole) throw new HttpError(422, "Client role is not configured");
   const client = await Client.create({ ...data, orgId: user.orgId, createdBy: user.id });
-  if (data.email) {
-    const clientUser = await User.create({ orgId: user.orgId, name: data.name, email: data.email, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
+  if (targetEmail) {
+    const clientUser = await User.create({ orgId: user.orgId, name: targetName, email: targetEmail, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
     await RoleBinding.create({ orgId: user.orgId, userId: clientUser._id, roleId: clientRole!._id, roleCode: clientRole!.code, scopeType: "client", scopeId: client._id, grantedBy: user.id });
-    await sendEmail(clientUser.email, "Your Marichi Orbit client access", `Your client workspace is ready.\n\nSign in at ${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login using the one-time code sent to this email. No password is required.`);
+    await sendEmail(
+      clientUser.email,
+      `Welcome to Marichi Orbit - Your Client Portal is Ready`,
+      `Hi ${targetName},\n\nYour client portal workspace has been created!\n\nYou can access your projects, track progress, review deliverables, and collaborate with our team here:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n\nHow to log in:\n1. Open ${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n2. Select "Client Portal (OTP)"\n3. Enter your email (${clientUser.email}) to receive your secure 6-digit one-time code\n4. Enter the code to sign in — no password needed!\n\nWelcome aboard!`
+    );
   }
   await recordAudit({ user, action: "client.created", entityType: "Client", entityId: client._id, after: client.toObject() });
   return present(user, client);

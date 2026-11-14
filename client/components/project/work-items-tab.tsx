@@ -7,9 +7,11 @@ import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, 
 import { ExportMenu } from "@/components/export-menu";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Binding, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
+import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
 import { StatusBoard } from "./board-tab";
+import { BlockerModal, type BlockerPayload } from "./blocker-modal";
+import { CompleteClientModal, type CompleteClientPayload } from "./complete-client-modal";
 
 const LIMIT = 25;
 const OPEN = "backlog,todo,in_progress,in_review,blocked";
@@ -49,15 +51,18 @@ const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
   },
 };
 
-type Member = { _id: string; name: string };
-type MemberRow = Binding | { user: { _id: string; name: string }; roleCode: string };
+type Member = { _id: string; name: string; email?: string };
+type PopulatedUser = { _id: string; name?: string; email?: string };
+type MemberRow = { user?: PopulatedUser; userId?: PopulatedUser | string; roleCode: string };
 
 export function useProjectMembers(projectId: string) {
   const { data } = useApi<MemberRow[]>(`/projects/${projectId}/members`);
   const map = new Map<string, Member>();
   for (const row of data ?? []) {
-    const u = "user" in row ? row.user : row.userId;
-    if (u?._id && !map.has(u._id)) map.set(u._id, { _id: u._id, name: u.name ?? "Unknown" });
+    const rawUser = row.user ?? (typeof row.userId === "object" ? row.userId : null);
+    if (rawUser?._id && !map.has(rawUser._id)) {
+      map.set(rawUser._id, { _id: rawUser._id, name: rawUser.name ?? "Unknown", email: rawUser.email });
+    }
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -221,8 +226,65 @@ export function WorkItemsTab({ project }: { project: Project }) {
   }
   if (groupBy) groups.sort((a, b) => orderOf(a.key) - orderOf(b.key) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label));
 
+  const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
+  const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+  const clients = useApi<{ _id: string; name: string }[]>("/clients");
+  const clientName = clients.data?.find((c) => c._id === (completingItem?.clientId || project.clientId))?.name;
+
+  const changeStatus = (item: WorkItem, nextStatus: string) => {
+    if (nextStatus === "blocked") {
+      setBlockingItem(item);
+      return;
+    }
+    if (nextStatus === "done" && (item.clientId || project.clientId)) {
+      setCompletingItem(item);
+      return;
+    }
+    api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } })
+      .then(() => reload())
+      .catch(() => {});
+  };
+
+  const handleBlockConfirm = async (payload: BlockerPayload) => {
+    if (!blockingItem) return;
+    await api(`/work-items/${blockingItem._id}`, {
+      method: "PATCH",
+      body: { status: "blocked", ...payload },
+    });
+    setBlockingItem(null);
+    reload();
+  };
+
+  const handleCompleteConfirm = async (payload: CompleteClientPayload) => {
+    if (!completingItem) return;
+    let deliverableAttachmentId: string | undefined;
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append("file", payload.file);
+      formData.append("projectId", project._id);
+      formData.append("workItemId", completingItem._id);
+      formData.append("visibility", "shared");
+      const att = await api<{ _id: string }>("/attachments", { method: "POST", body: formData });
+      deliverableAttachmentId = att._id;
+    }
+    await api(`/work-items/${completingItem._id}`, {
+      method: "PATCH",
+      body: {
+        status: "done",
+        clientDeliverableNote: payload.note,
+        deliverableAttachmentId,
+      },
+    });
+    setCompletingItem(null);
+    reload();
+  };
+
   const toggleComplete = (item: WorkItem) => {
     const isDone = item.status === "done" || item.status === "accepted";
+    if (!isDone && (item.clientId || project.clientId)) {
+      setCompletingItem(item);
+      return;
+    }
     const nextStatus = isDone ? "todo" : "done";
     api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } })
       .then(() => reload())
@@ -241,18 +303,35 @@ export function WorkItemsTab({ project }: { project: Project }) {
         </Td>
         <Td className="font-mono text-xs whitespace-nowrap text-muted">{item.key}</Td>
         <Td>
-          <Link href={`/work-items/${item._id}`} className={cn("font-medium text-foreground hover:text-accent transition-colors", isDone && "text-muted line-through")}>
-            {item.title}
-          </Link>
-          {item.needsReassignment && (
-            <span className="ml-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/work-items/${item._id}`} className={cn("font-medium text-foreground hover:text-accent transition-colors", isDone && "text-muted line-through")}>
+              {item.title}
+            </Link>
+            {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+            {item.needsReassignment && (
               <Badge tone="red">Needs reassignment</Badge>
-            </span>
-          )}
+            )}
+            {item.status === "blocked" && item.blockedReason && (
+              <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium truncate max-w-xs" title={item.blockedReason}>
+                (Blocked: {item.blockedReason})
+              </span>
+            )}
+          </div>
         </Td>
         <Td className="whitespace-nowrap text-muted">{labelize(item.type)}</Td>
         <Td>
-          <Badge>{item.status}</Badge>
+          <select
+            className="h-6 cursor-pointer rounded-full border border-border bg-surface px-2 text-[11.5px] font-medium text-foreground hover:border-border-strong outline-none"
+            value={item.status}
+            onChange={(e) => changeStatus(item, e.target.value)}
+          >
+            <option value={item.status}>{labelize(item.status)}</option>
+            {(ITEM_TRANSITIONS[item.status] ?? []).map((s) => (
+              <option key={s} value={s}>
+                {labelize(s)}
+              </option>
+            ))}
+          </select>
         </Td>
         <Td>{item.priority ? <Badge>{item.priority}</Badge> : "—"}</Td>
         <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
@@ -453,6 +532,20 @@ export function WorkItemsTab({ project }: { project: Project }) {
           }}
         />
       )}
+      <BlockerModal
+        open={!!blockingItem}
+        item={blockingItem}
+        members={members}
+        onClose={() => setBlockingItem(null)}
+        onConfirm={handleBlockConfirm}
+      />
+      <CompleteClientModal
+        open={!!completingItem}
+        item={completingItem}
+        clientName={clientName}
+        onClose={() => setCompletingItem(null)}
+        onConfirm={handleCompleteConfirm}
+      />
     </div>
   );
 }
@@ -663,6 +756,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
     billable: "",
     acceptanceCriteria: "",
     clientId: "",
+    clientEmail: "",
   });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
@@ -705,6 +799,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
           billable: !product && form.billable ? form.billable === "yes" : undefined,
           acceptanceCriteria: criteria.length ? criteria : undefined,
           clientId: form.clientId || undefined,
+          clientEmail: form.clientEmail || undefined,
         },
       });
       if (status && !initial) {
@@ -770,9 +865,23 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
               ]}
             />
           </Field>
-          <Field label="Client (optional)" hint="The client will be notified when this item is completed">
-            <Select value={form.clientId} onChange={set("clientId")} options={(clients.data ?? []).map((c) => ({ value: c._id, label: c.name }))} placeholder="No client" />
-          </Field>
+          <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3.5 sm:col-span-3">
+            <div className="flex items-center gap-2 mb-1">
+              <Badge tone="blue" className="text-[10px]">Client Integration</Badge>
+              <span className="text-xs font-semibold text-foreground">Include Client on Task</span>
+            </div>
+            <p className="text-xs text-muted mb-2.5">
+              When a client is assigned, completing this task prompts deliverable files/notes and automatically notifies the client on their portal and by email.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Client Organization">
+                <Select value={form.clientId} onChange={set("clientId")} options={(clients.data ?? []).map((c) => ({ value: c._id, label: c.name }))} placeholder="Select client..." />
+              </Field>
+              <Field label="Client Notification Email (optional override)" hint="Default: client company email">
+                <Input type="email" placeholder="e.g. client.lead@company.com" value={form.clientEmail} onChange={set("clientEmail")} />
+              </Field>
+            </div>
+          </div>
           {!product && (
             <Field label="Billable">
               <Select
