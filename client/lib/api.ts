@@ -63,7 +63,16 @@ async function send(path: string, options: Options, retry: boolean): Promise<Res
   });
   if (res.status === 401 && retry && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
     if (await refreshTokens()) return send(path, options, false);
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) window.location.href = "/login";
+    const isPublicPage =
+      typeof window !== "undefined" &&
+      (window.location.pathname === "/" ||
+        window.location.pathname.startsWith("/login") ||
+        window.location.pathname.startsWith("/forgot-password") ||
+        window.location.pathname.startsWith("/reset-password") ||
+        window.location.pathname.startsWith("/accept-invitation"));
+    if (typeof window !== "undefined" && !path.startsWith("/auth/me") && !isPublicPage) {
+      window.location.href = "/login";
+    }
   }
   if (!res.ok) {
     let data: { message?: string; errors?: { path: string; message: string }[] } = {};

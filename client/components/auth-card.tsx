@@ -23,7 +23,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
     <div className="grid min-h-screen flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Left Form Column */}
       <div className="flex flex-col justify-between px-6 py-8 sm:px-14 lg:px-20">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2.5">
           <span className="relative flex size-6 shrink-0 items-center justify-center">
             <svg viewBox="0 0 32 32" className="size-full" fill="none" aria-hidden="true">
               <circle cx="16" cy="9" r="4.6" fill="#f06a6a" />
@@ -31,7 +31,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
               <circle cx="23.5" cy="21.5" r="4.6" fill="#f06a6a" />
             </svg>
           </span>
-          <span className="text-[21px] font-bold tracking-tight text-foreground lowercase">asana</span>
+          <span className="text-[21px] font-bold tracking-tight text-foreground">Marichi Orbit</span>
         </Link>
 
         <div className="my-auto flex flex-1 items-center justify-center py-10">
@@ -47,7 +47,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
             {/* Social Proof matching Asana Screenshot 5 */}
             <div className="mt-8 border-t border-border/60 pt-6">
               <p className="text-center text-[11px] font-semibold tracking-wider text-muted uppercase">
-                85% of Fortune 100 companies choose Asana
+                85% of Fortune 100 companies choose Marichi Orbit
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-5 text-muted/70 opacity-70 grayscale transition-opacity hover:opacity-100">
                 <span className="font-serif text-sm font-bold tracking-tighter">amazon</span>
