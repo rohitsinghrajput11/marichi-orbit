@@ -698,7 +698,25 @@ export default function DashboardPage() {
           <h1 className="mt-2 max-w-xl text-3xl font-semibold leading-tight text-[#211e1d] md:text-4xl">
             {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}!
           </h1>
-          <p className="mt-3 max-w-lg text-sm leading-6 text-[#665d5a]">Here&apos;s what&apos;s happening across your work today.</p>
+          <p className="mt-2.5 max-w-lg text-sm leading-6 text-[#665d5a]">Here&apos;s what&apos;s happening across your work today.</p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-white/80 border border-[#f1d8d2] px-3 py-1 text-xs font-semibold text-[#211e1d] shadow-2xs">
+              {data.myWork.open} Open Tasks
+            </span>
+            <span className="rounded-full bg-white/80 border border-[#f1d8d2] px-3 py-1 text-xs font-semibold text-[#211e1d] shadow-2xs">
+              {data.portfolio?.total ?? data.projects?.length ?? data.managedProjects?.length ?? 0} Projects Active
+            </span>
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-xs font-semibold shadow-2xs",
+                (data.blockedItems?.length ?? 0) > 0
+                  ? "bg-amber-500/15 text-amber-900 border border-amber-300"
+                  : "bg-emerald-500/15 text-emerald-900 border border-emerald-300"
+              )}
+            >
+              {(data.blockedItems?.length ?? 0) > 0 ? `${data.blockedItems?.length} Blocked Items` : "Zero Blockers"}
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Link

@@ -78,16 +78,38 @@ function ProfileTab() {
   const [name, setName] = useState(me?.user.name ?? "");
   const [phone, setPhone] = useState(me?.user.phone ?? "");
   const [avatar, setAvatar] = useState(me?.user.avatar ?? "");
+  const [emailNotifications, setEmailNotifications] = useState(me?.user.emailNotifications ?? true);
   const [saved, setSaved] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   if (!me) return <Spinner />;
   const roles = [...new Set(me.bindings.map((b) => b.roleCode))];
 
+  const handleToggleEmail = async (nextVal: boolean) => {
+    if (me.user.isExternal) return;
+    setEmailNotifications(nextVal);
+    setSaved(null);
+    try {
+      await api("/users/me", { method: "PATCH", body: { emailNotifications: nextVal } });
+      await reload();
+      setSaved(nextVal ? "Email notifications enabled" : "Email notifications muted");
+    } catch {
+      setEmailNotifications(!nextVal);
+    }
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setSaved(null);
     run(async () => {
-      await api("/users/me", { method: "PATCH", body: { name, phone, avatar } });
+      await api("/users/me", {
+        method: "PATCH",
+        body: {
+          name,
+          phone,
+          avatar,
+          emailNotifications: me.user.isExternal ? true : emailNotifications,
+        },
+      });
       await reload();
       setSaved("Profile updated");
     });
@@ -96,7 +118,7 @@ function ProfileTab() {
   return (
     <div className="grid max-w-3xl gap-4">
       <Section title="Profile">
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="space-y-4">
           <div className="flex items-center gap-4">
             {avatar ? (
               <img src={avatar} alt="" className="h-14 w-14 rounded-full border object-cover" />
@@ -128,6 +150,57 @@ function ProfileTab() {
               </Field>
             </div>
           </div>
+
+          <div className="rounded-xl border border-border/70 bg-card p-4 transition-colors">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">Email Notifications</span>
+                  {me.user.isExternal ? (
+                    <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-500">
+                      Compulsory for clients
+                    </span>
+                  ) : (
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      emailNotifications ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-500" : "border-border bg-muted/40 text-muted"
+                    }`}>
+                      {emailNotifications ? "Active" : "Muted"}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted max-w-md">
+                  {me.user.isExternal
+                    ? "Email notifications are mandatory for client accounts to ensure prompt delivery of project deliverables, sign-off requests, and critical blocker notices."
+                    : "Receive email updates alongside in-app notifications whenever someone assigns you a task, mentions you, or posts project updates."}
+                </p>
+              </div>
+
+              <div className="relative inline-flex items-center shrink-0 pt-0.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={me.user.isExternal ? true : emailNotifications}
+                  disabled={me.user.isExternal}
+                  onClick={() => handleToggleEmail(!emailNotifications)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 ${
+                    me.user.isExternal
+                      ? "bg-[#f06a6a]/60 cursor-not-allowed opacity-80"
+                      : emailNotifications
+                      ? "bg-[#f06a6a] cursor-pointer"
+                      : "bg-muted-foreground/30 hover:bg-muted-foreground/40 cursor-pointer"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                      (me.user.isExternal || emailNotifications) ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
           <ErrorText error={error} />
           <Success text={saved} />
           <Button disabled={busy}>{busy ? "Saving…" : "Save profile"}</Button>

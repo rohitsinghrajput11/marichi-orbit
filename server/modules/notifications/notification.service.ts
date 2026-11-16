@@ -24,7 +24,7 @@ export async function notify(data: {
   const ids = [...new Set(data.userIds.filter(Boolean).map((u) => u.toString()))].filter((u) => u !== data.skipUserId);
   if (ids.length === 0) return;
 
-  const users = await User.find({ _id: { $in: ids }, status: "active" }).select("email emailNotifications").lean();
+  const users = await User.find({ _id: { $in: ids }, status: "active" }).select("email emailNotifications isExternal").lean();
   const created = await Notification.insertMany(
     users.map((u) => ({
       userId: u._id,
@@ -41,7 +41,8 @@ export async function notify(data: {
   const body = [data.message, linkFor(data.entityType, data.entityId, data.projectId)].filter(Boolean).join("\n\n");
   await Promise.all(
     users.map(async (u, i) => {
-      if (u.emailNotifications === false) return;
+      // Mails are compulsory for external client users; they cannot be skipped
+      if (!u.isExternal && u.emailNotifications === false) return;
       const emailStatus = await deliverEmail(u.email, data.title, body);
       await Notification.updateOne({ _id: created[i]!._id }, { emailStatus });
     })

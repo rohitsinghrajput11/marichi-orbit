@@ -144,6 +144,12 @@ export async function updateUser(user: AuthUser, userId: string, data: any) {
   for (const field of fields) {
     if (data[field] !== undefined) target.set(field, data[field]);
   }
+  if (target.isExternal) {
+    if (data.emailNotifications === false) {
+      throw new HttpError(400, "Email notifications are compulsory for client accounts and cannot be disabled");
+    }
+    target.emailNotifications = true;
+  }
   await target.save();
   await recordAudit({ user, action: "user.updated", entityType: "User", entityId: target._id, before, after: target.toObject() });
   return target;
