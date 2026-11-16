@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, Share2, SlidersHorizontal, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
@@ -18,8 +19,8 @@ import { RisksTab } from "@/components/project/risks-tab";
 import { SprintsTab } from "@/components/project/sprints-tab";
 import { StatusReportsTab } from "@/components/project/status-reports-tab";
 import { TimeTab } from "@/components/project/time-tab";
-import { WorkItemsTab } from "@/components/project/work-items-tab";
-import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, toDateInput } from "@/components/ui";
+import { WorkItemsTab, useProjectMembers } from "@/components/project/work-items-tab";
+import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, toDateInput } from "@/components/ui";
 import { api, money, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BILLING_MODELS, HEALTH, PRIORITIES, type Project, type RateCard, type User } from "@/lib/types";
@@ -68,7 +69,9 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const [tab, setTab] = useState("overview");
   const [editing, setEditing] = useState(false);
   const [cloning, setCloning] = useState(false);
+  const [starred, setStarred] = useState(false);
   const action = useAction();
+  const members = useProjectMembers(id);
 
   if (loading && !project) return <Spinner />;
   if (error && !project) return <ErrorText error={error} />;
@@ -85,31 +88,67 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
     action.run(async () => setData(await api<Project>(`/projects/${id}/${archived ? "unarchive" : "archive"}`, { method: "POST" })));
   };
 
+  const memberInitials = (name: string) => {
+    const parts = name.trim().split(" ");
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  };
+
+  const AVATAR_COLORS = [
+    "bg-amber-500",
+    "bg-blue-500",
+    "bg-emerald-500",
+    "bg-purple-500",
+    "bg-rose-500",
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Asana Project Breadcrumb & Header */}
-      <div>
-        <div className="mb-2 flex items-center gap-2 text-xs text-muted">
-          <Link href="/projects" className="hover:text-foreground transition-colors font-medium">
-            Projects
-          </Link>
-          <span>/</span>
-          <span className="font-mono text-[11px]">{project.code}</span>
+      {/* Project Header matching Landing Page Mockup */}
+      <div className="rounded-2xl border border-border/80 bg-surface p-5 shadow-xs">
+        <div className="mb-3 flex items-center justify-between text-xs text-muted">
+          <div className="flex items-center gap-2">
+            <Link href="/projects" className="hover:text-foreground transition-colors font-medium">
+              Projects
+            </Link>
+            <span className="opacity-40">/</span>
+            <span className="font-mono text-[11px] font-semibold">{project.code}</span>
+          </div>
+          <button
+            onClick={() => setStarred(!starred)}
+            className="flex items-center gap-1.5 text-xs text-muted hover:text-amber-500 transition-colors cursor-pointer"
+            title="Star project"
+          >
+            <Star className={cn("size-3.5 transition-colors", starred ? "fill-amber-400 text-amber-500" : "text-muted/60")} />
+            <span>{starred ? "Starred" : "Star"}</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
-          <div className="flex items-start gap-3.5">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#f06a6a] to-[#ff8474] text-white shadow-xs">
-              <span className="text-base font-bold">{project.name.charAt(0).toUpperCase()}</span>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {/* Coral Gradient Squircle Icon */}
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f06a6a] to-[#ff8474] text-white shadow-xs font-bold text-sm">
+              {project.name.charAt(0).toUpperCase()}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{project.name}</h1>
-                <Badge tone={project.type === "product" ? "blue" : "amber"}>{project.type}</Badge>
+                <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-1.5">
+                  {project.name}
+                  <ChevronDown className="size-4 text-muted/60" />
+                </h1>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                    project.type === "product" ? "bg-[#fbe2e7] text-[#901f37]" : "bg-[#e2f1e8] text-[#1b6b3e]"
+                  )}
+                >
+                  {project.type === "product" ? "Product Track" : "Service Track"}
+                </span>
                 {project.status && <Badge>{project.status}</Badge>}
                 {project.health?.status && <HealthBadge status={project.health.status} />}
                 {project.priority && <Badge>{project.priority}</Badge>}
               </div>
+
               {project.summary && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted">
                   <span>{project.summary.openItems} open tasks</span>
@@ -130,21 +169,63 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </div>
 
-          {internal && !limited && (
-            <div className="flex items-center gap-2">
-              {!archived && (
-                <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-                  Edit
+          {/* Right Action Buttons & Member Stack matching Asana Landing Page */}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Team Member Avatars Stack */}
+            {members.length > 0 && (
+              <div className="flex -space-x-1.5">
+                {members.slice(0, 4).map((m, idx) => (
+                  <span
+                    key={m._id}
+                    title={m.name}
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-surface shadow-xs",
+                      AVATAR_COLORS[idx % AVATAR_COLORS.length]
+                    )}
+                  >
+                    {memberInitials(m.name)}
+                  </span>
+                ))}
+                {members.length > 4 && (
+                  <span className="flex size-7 items-center justify-center rounded-full bg-[#1e1f21] text-[9.5px] font-bold text-white ring-2 ring-surface shadow-xs">
+                    +{members.length - 4}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Asana Pill Action Buttons */}
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(window.location.href);
+                alert("Project URL copied to clipboard!");
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#151617] px-3.5 text-xs font-semibold text-white hover:bg-black transition-all cursor-pointer shadow-xs"
+            >
+              <Share2 className="size-3.5" />
+              <span>Share</span>
+            </button>
+
+            {internal && !limited && (
+              <>
+                {!archived && (
+                  <button
+                    onClick={() => setEditing(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-medium text-foreground hover:bg-surface-2 transition-all cursor-pointer"
+                  >
+                    <SlidersHorizontal className="size-3.5" />
+                    <span>Customize</span>
+                  </button>
+                )}
+                <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setCloning(true)}>
+                  Clone
                 </Button>
-              )}
-              <Button variant="secondary" size="sm" onClick={() => setCloning(true)}>
-                Clone
-              </Button>
-              <Button variant="secondary" size="sm" onClick={toggleArchive} disabled={action.busy}>
-                {archived ? "Unarchive" : "Archive"}
-              </Button>
-            </div>
-          )}
+                <Button variant="secondary" size="sm" className="rounded-full" onClick={toggleArchive} disabled={action.busy}>
+                  {archived ? "Unarchive" : "Archive"}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

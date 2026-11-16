@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, FolderKanban, LayoutGrid, List, Plus } from "lucide-react";
+import { Calendar, LayoutGrid, List, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -122,34 +122,37 @@ export default function ProjectsPage() {
           <Empty text="No projects found matching these filters." />
         </Card>
       ) : viewMode === "grid" ? (
-        /* Asana Project Cards Grid */
+        /* Project Cards Grid matching Asana & Landing Page */
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {data?.items.map((p) => (
             <Link
               key={p._id}
               href={`/projects/${p._id}`}
-              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-5 shadow-xs transition-all hover:border-accent/60 hover:shadow-card"
+              className="group flex flex-col justify-between rounded-2xl border border-border/80 bg-surface p-5 shadow-xs transition-all hover:border-accent/60 hover:shadow-card hover:-translate-y-0.5"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className={cn("flex size-9 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs", projectGradient(p._id))}>
-                    <FolderKanban className="size-4.5" />
+                  <div className={cn("flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-xs font-bold text-xs", projectGradient(p._id))}>
+                    {p.name.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-semibold", p.type === "product" ? "bg-[#fbe2e7] text-[#901f37]" : "bg-[#e2f1e8] text-[#1b6b3e]")}>
+                      {p.type}
+                    </span>
                     {p.health?.status ? <HealthBadge status={p.health.status} /> : p.status ? <Badge>{p.status}</Badge> : null}
                   </div>
                 </div>
 
                 <div className="mt-4">
                   <div className="font-mono text-[11px] text-muted">{p.code}</div>
-                  <h3 className="mt-0.5 truncate text-[14.5px] font-semibold text-foreground group-hover:text-accent transition-colors">
+                  <h3 className="mt-0.5 truncate text-[15px] font-semibold text-foreground group-hover:text-accent transition-colors">
                     {p.name}
                   </h3>
-                  {p.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{p.description}</p>}
+                  {p.description && <p className="mt-1 line-clamp-2 text-xs text-muted leading-relaxed">{p.description}</p>}
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-border/80 pt-3 text-xs text-muted">
+              <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-3 text-xs text-muted">
                 <span className="truncate max-w-[120px] font-medium">{workspaceName(p.workspaceId)}</span>
                 {p.dueDate && (
                   <span className="flex items-center gap-1 tabular-nums">

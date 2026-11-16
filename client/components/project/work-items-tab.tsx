@@ -307,13 +307,13 @@ export function WorkItemsTab({ project }: { project: Project }) {
             <Link href={`/work-items/${item._id}`} className={cn("font-medium text-foreground hover:text-accent transition-colors", isDone && "text-muted line-through")}>
               {item.title}
             </Link>
-            {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+            {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client Task</span>}
             {item.needsReassignment && (
               <Badge tone="red">Needs reassignment</Badge>
             )}
             {item.status === "blocked" && item.blockedReason && (
-              <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium truncate max-w-xs" title={item.blockedReason}>
-                (Blocked: {item.blockedReason})
+              <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 text-[10.5px] font-semibold truncate max-w-xs" title={item.blockedReason}>
+                Blocked: {item.blockedReason}
               </span>
             )}
           </div>
@@ -343,13 +343,13 @@ export function WorkItemsTab({ project }: { project: Project }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
+        <div className="flex rounded-full border border-border bg-surface p-0.5 shadow-xs">
           {["list", "board"].map((v) => (
             <button
               key={v}
               className={cn(
-                "cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-all capitalize",
-                view === v ? "bg-surface-2 font-semibold text-foreground shadow-xs" : "text-muted hover:text-foreground",
+                "cursor-pointer rounded-full px-3.5 py-1 text-xs font-medium transition-all capitalize",
+                view === v ? "bg-[#151617] font-semibold text-white shadow-xs" : "text-muted hover:text-foreground",
               )}
               onClick={() => setView(v)}
             >
@@ -360,11 +360,11 @@ export function WorkItemsTab({ project }: { project: Project }) {
         {view === "list" && (
           <>
             <Select className="w-52" value={viewId} onChange={(e) => applyView(e.target.value)} options={(views.data ?? []).map((v) => ({ value: v._id, label: `${v.name}${v.shared ? " (shared)" : ""}` }))} placeholder="Saved views…" />
-            <Button variant="secondary" size="sm" onClick={() => setSavingView(true)}>
+            <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setSavingView(true)}>
               Save view
             </Button>
             {ownView && (
-              <Button variant="ghost" size="sm" onClick={deleteView} disabled={viewAction.busy}>
+              <Button variant="ghost" size="sm" className="rounded-full" onClick={deleteView} disabled={viewAction.busy}>
                 Delete view
               </Button>
             )}
@@ -374,12 +374,16 @@ export function WorkItemsTab({ project }: { project: Project }) {
           {view === "list" && (
             <ExportMenu path={`/reports/projects/${project._id}/work-items/export`} fileName={`${project.code}-work-items`} />
           )}
-          <Button variant="secondary" size="sm" onClick={() => setBulkAdding(true)}>
+          <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setBulkAdding(true)}>
             Bulk add
           </Button>
-          <Button variant="accent" size="sm" onClick={() => setCreating(true)} title="Shortcut: C">
+          <button
+            onClick={() => setCreating(true)}
+            title="Shortcut: C"
+            className="inline-flex h-8 items-center justify-center rounded-full bg-[#f06a6a] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#e05555] transition-all cursor-pointer"
+          >
             + Add task
-          </Button>
+          </button>
         </div>
       </div>
 

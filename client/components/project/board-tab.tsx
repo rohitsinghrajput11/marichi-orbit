@@ -169,17 +169,17 @@ function SprintBoard({ sprintId, project }: { sprintId: string; project: Project
               </div>
               <div className="flex flex-1 flex-col gap-2.5">
                 {items.map((item) => (
-                  <div key={item._id} className={cn("rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card", busy && "opacity-70")}>
-                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                  <div key={item._id} className={cn("rounded-2xl border border-border/80 bg-surface p-4 shadow-xs transition-all hover:border-accent/50 hover:shadow-card", busy && "opacity-70")}>
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+                      <div className="flex items-center gap-2 min-w-0">
                         <TaskCheckbox
                           checked={item.status === "done" || item.status === "accepted"}
                           onChange={() => move(item, item.status === "done" ? "todo" : "done")}
                         />
-                        <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                        <span className="font-mono text-[11px] font-semibold">{item.key}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+                        {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
                         <span className="text-[11px]">{labelize(item.type)}</span>
                       </div>
                     </div>
@@ -187,18 +187,18 @@ function SprintBoard({ sprintId, project }: { sprintId: string; project: Project
                       {item.title}
                     </Link>
                     {item.status === "blocked" && item.blockedReason && (
-                      <div className="mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-[11.5px] text-amber-900 dark:text-amber-200">
+                      <div className="mb-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.08] p-2.5 text-[11.5px] text-amber-900 dark:text-amber-200">
                         <div className="font-semibold">Blocker: {item.blockedReason}</div>
                         {item.blockedByName && <div className="text-[10.5px] text-muted">Awaiting: {item.blockedByName}</div>}
                       </div>
                     )}
                     <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
                       {item.priority && <Badge>{item.priority}</Badge>}
-                      {item.storyPoints !== undefined && <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">{item.storyPoints} pts</span>}
+                      {item.storyPoints !== undefined && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted">{item.storyPoints} pts</span>}
                       <span className="text-muted text-[11.5px]">{refName(item.assigneeId) === "—" ? "Unassigned" : refName(item.assigneeId)}</span>
                     </div>
                     <select
-                      className="h-7 w-full cursor-pointer rounded-lg border border-border bg-surface px-2 text-xs text-muted hover:border-border-strong outline-none"
+                      className="h-7 w-full cursor-pointer rounded-full border border-border bg-surface px-2.5 text-xs text-muted hover:border-border-strong outline-none"
                       value={item.status}
                       disabled={busy}
                       onChange={(e) => move(item, e.target.value)}
@@ -418,17 +418,17 @@ export function StatusBoard({ project }: { project: Project }) {
                     }}
                     className={cn("cursor-grab active:cursor-grabbing", dragging?._id === item._id && "opacity-50")}
                   >
-                    <div className="rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all hover:border-accent/50 hover:shadow-card">
-                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs transition-all hover:border-accent/50 hover:shadow-card">
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+                        <div className="flex items-center gap-2 min-w-0">
                           <TaskCheckbox
                             checked={item.status === "done" || item.status === "accepted"}
                             onChange={() => move(item, item.status === "done" ? "todo" : "done")}
                           />
-                          <span className="font-mono text-[11px] font-medium">{item.key}</span>
+                          <span className="font-mono text-[11px] font-semibold">{item.key}</span>
                         </div>
                         <div className="flex items-center gap-1">
-                          {item.clientId && <Badge tone="blue" className="text-[10px]">Client</Badge>}
+                          {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
                           <span className="text-[11px]">{labelize(item.type)}</span>
                         </div>
                       </div>
@@ -436,7 +436,7 @@ export function StatusBoard({ project }: { project: Project }) {
                         {item.title}
                       </Link>
                       {item.status === "blocked" && item.blockedReason && (
-                        <div className="mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-[11.5px] text-amber-900 dark:text-amber-200">
+                        <div className="mb-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.08] p-2.5 text-[11.5px] text-amber-900 dark:text-amber-200">
                           <div className="font-semibold">Blocker: {item.blockedReason}</div>
                           {item.blockedByName && <div className="text-[10.5px] text-muted">Awaiting: {item.blockedByName}</div>}
                         </div>

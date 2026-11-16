@@ -279,16 +279,112 @@ function PrivateNotepad() {
   );
 }
 
+function BeaconMini() {
+  return (
+    <svg viewBox="0 0 100 80" className="size-10 drop-shadow-xs" fill="none">
+      <defs>
+        <radialGradient id="dashBeaconGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#ffb088" />
+          <stop offset="60%" stopColor="#f06a6a" />
+          <stop offset="100%" stopColor="#c0264d" />
+        </radialGradient>
+      </defs>
+      <circle cx="50" cy="40" r="26" fill="url(#dashBeaconGrad)" />
+      <ellipse cx="44" cy="24" rx="10" ry="4" fill="#ffffff" opacity="0.4" transform="rotate(-15 44 24)" />
+      <path d="M 50 25 L 53 35 L 63 38 L 53 41 L 50 51 L 47 41 L 37 38 L 47 35 Z" fill="#ffffff" />
+    </svg>
+  );
+}
+
+function LaunchMini() {
+  return (
+    <svg viewBox="0 0 100 80" className="size-10 drop-shadow-xs" fill="none">
+      <defs>
+        <radialGradient id="dashPinkGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#ff7b9a" />
+          <stop offset="60%" stopColor="#ff3366" />
+          <stop offset="100%" stopColor="#d81b60" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="28" cy="45" rx="18" ry="22" fill="url(#dashPinkGrad)" />
+      <ellipse cx="50" cy="38" rx="20" ry="24" fill="url(#dashPinkGrad)" />
+      <ellipse cx="72" cy="45" rx="18" ry="22" fill="url(#dashPinkGrad)" />
+      <ellipse cx="44" cy="24" rx="7" ry="3.5" fill="#ffffff" opacity="0.35" transform="rotate(-15 44 24)" />
+      <path d="M 38 40 Q 40 35 44 35 Q 40 35 38 30 Q 36 35 32 35 Q 36 35 38 40 Z" fill="#151617" />
+      <path d="M 60 40 Q 62 35 66 35 Q 62 35 60 30 Q 58 35 54 35 Q 58 35 60 40 Z" fill="#151617" />
+    </svg>
+  );
+}
+
+function PortfolioMini() {
+  return (
+    <svg viewBox="0 0 100 80" className="size-10 drop-shadow-xs" fill="none">
+      <defs>
+        <radialGradient id="dashPurpleGrad" cx="30%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#e879f9" />
+          <stop offset="60%" stopColor="#c026d3" />
+          <stop offset="100%" stopColor="#7e22ce" />
+        </radialGradient>
+      </defs>
+      <rect x="22" y="28" width="24" height="34" rx="12" fill="url(#dashPurpleGrad)" />
+      <rect x="42" y="38" width="34" height="24" rx="12" fill="url(#dashPurpleGrad)" />
+      <circle cx="34" cy="28" r="14" fill="url(#dashPurpleGrad)" />
+      <path d="M 28 32 L 35 36 L 28 40" stroke="#151617" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M 44 32 L 37 36 L 44 40" stroke="#151617" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ComplianceMini() {
+  return (
+    <svg viewBox="0 0 100 80" className="size-10 drop-shadow-xs" fill="none">
+      <defs>
+        <radialGradient id="dashTealGrad" cx="35%" cy="25%" r="75%">
+          <stop offset="0%" stopColor="#2dd4bf" />
+          <stop offset="60%" stopColor="#0d9488" />
+          <stop offset="100%" stopColor="#064e3b" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="50" cy="42" rx="26" ry="24" fill="url(#dashTealGrad)" />
+      <ellipse cx="45" cy="22" rx="11" ry="3.5" fill="#ffffff" opacity="0.35" />
+      <rect x="41" y="36" width="4" height="11" rx="2" fill="#042f2e" />
+      <rect x="55" y="36" width="4" height="11" rx="2" fill="#042f2e" />
+    </svg>
+  );
+}
+
+function ProjectMini() {
+  return (
+    <svg viewBox="0 0 100 80" className="size-10 drop-shadow-xs" fill="none">
+      <defs>
+        <radialGradient id="dashGreenGrad" cx="30%" cy="25%" r="75%">
+          <stop offset="0%" stopColor="#bef264" />
+          <stop offset="60%" stopColor="#84cc16" />
+          <stop offset="100%" stopColor="#4d7c0f" />
+        </radialGradient>
+      </defs>
+      <circle cx="35" cy="46" r="16" fill="url(#dashGreenGrad)" />
+      <circle cx="65" cy="46" r="16" fill="url(#dashGreenGrad)" />
+      <circle cx="42" cy="34" r="17" fill="url(#dashGreenGrad)" />
+      <circle cx="58" cy="34" r="17" fill="url(#dashGreenGrad)" />
+      <circle cx="43" cy="39" r="4" fill="#151617" />
+      <circle cx="41.5" cy="37.5" r="1.5" fill="#ffffff" />
+      <circle cx="57" cy="39" r="4" fill="#151617" />
+      <circle cx="55.5" cy="37.5" r="1.5" fill="#ffffff" />
+    </svg>
+  );
+}
+
 function AiTeammatesWidget() {
   const [activeAgent, setActiveAgent] = useState("Beacon");
   const [response, setResponse] = useState<string | null>(null);
 
   const agents = [
-    { name: "Beacon", role: "Work Graph Copilot", eyes: "✨", bg: "from-[#f06a6a] to-amber-500" },
-    { name: "Launch Coordinator", role: "Predictable Releases", eyes: "^ ^", bg: "bg-[#ff4f79]" },
-    { name: "Portfolio Advisor", role: "Risk Detection", eyes: "> <", bg: "bg-[#be4bdb]" },
-    { name: "Compliance Manager", role: "Audit Guard", eyes: "• •", bg: "bg-[#0ca678]" },
-    { name: "Client Liaison", role: "Portal Deliverables", eyes: "◕ ◕", bg: "bg-[#228be6]" },
+    { name: "Beacon", role: "Work Graph Copilot", component: BeaconMini, tag: "Copilot" },
+    { name: "Launch Coordinator", role: "Predictable Releases", component: LaunchMini, tag: "Releases" },
+    { name: "Portfolio Advisor", role: "Risk Detection", component: PortfolioMini, tag: "Portfolio" },
+    { name: "Compliance Manager", role: "Audit Guard", component: ComplianceMini, tag: "Compliance" },
+    { name: "Project Manager", role: "Sprint Operations", component: ProjectMini, tag: "Sprints" },
   ];
 
   const handleAsk = (query: string) => {
@@ -301,24 +397,29 @@ function AiTeammatesWidget() {
     }
   };
 
+  const currentAgent = agents.find((a) => a.name === activeAgent) ?? agents[0];
+  const AgentIcon = currentAgent.component;
+
   return (
-    <Card className="overflow-hidden border border-border/80 bg-gradient-to-b from-white to-[#fbfcfd] p-5 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-7 items-center justify-center rounded-xl bg-gradient-to-tr from-[#f06a6a] to-amber-500 font-bold text-xs text-white shadow-xs">
-            ✨
-          </span>
+    <Card className="overflow-hidden border border-border/80 bg-gradient-to-b from-white to-[#fbfcfd] p-5.5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
+        <div className="flex items-center gap-3">
+          <div className="flex size-11 items-center justify-center rounded-2xl bg-surface-2 p-1 border border-border/60 shadow-xs">
+            <AgentIcon />
+          </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[13.5px] font-bold text-foreground">AI Teammates</span>
-              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">Active in Work Graph</span>
+              <span className="text-[14px] font-bold text-foreground">{currentAgent.name}</span>
+              <span className="rounded-full bg-[#fbe2e7] px-2.5 py-0.5 text-[10px] font-bold text-[#901f37]">
+                AI Teammate
+              </span>
             </div>
-            <p className="text-[11.5px] text-muted">Pre-built AI agents collaborating directly on your tasks and blockers</p>
+            <p className="text-[12px] text-muted">{currentAgent.role} · Contextual Work Graph active</p>
           </div>
         </div>
 
-        {/* Agent Avatars */}
-        <div className="flex items-center gap-1.5">
+        {/* Agent Selectors matching Landing Page Creatures */}
+        <div className="flex flex-wrap items-center gap-1.5">
           {agents.map((ag) => (
             <button
               key={ag.name}
@@ -327,39 +428,39 @@ function AiTeammatesWidget() {
                 setActiveAgent(ag.name);
                 setResponse(null);
               }}
-              title={`${ag.name} · ${ag.role}`}
               className={cn(
-                "flex size-7 items-center justify-center rounded-lg text-white font-mono text-[10px] font-bold shadow-xs transition-transform cursor-pointer hover:scale-110",
-                ag.bg.startsWith("from-") ? `bg-gradient-to-tr ${ag.bg}` : ag.bg,
-                activeAgent === ag.name ? "ring-2 ring-accent scale-105" : "opacity-80"
+                "rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                activeAgent === ag.name
+                  ? "bg-[#151617] text-white shadow-xs"
+                  : "bg-surface-2 text-muted hover:bg-surface-2/80 hover:text-foreground"
               )}
             >
-              {ag.eyes}
+              {ag.name}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="mt-3.5">
+      <div className="mt-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted font-medium">Ask {activeAgent}:</span>
+          <span className="text-muted font-medium">Quick prompts:</span>
           <button
             type="button"
-            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
             onClick={() => handleAsk("Check active blockers")}
           >
             Check active blockers
           </button>
           <button
             type="button"
-            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
             onClick={() => handleAsk("Summarize client deliverables")}
           >
             Summarize client deliverables
           </button>
           <button
             type="button"
-            className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
             onClick={() => handleAsk("Analyze sprint velocity")}
           >
             Analyze sprint velocity
@@ -367,12 +468,12 @@ function AiTeammatesWidget() {
         </div>
 
         {response && (
-          <div className="mt-3 rounded-xl border border-accent/25 bg-accent/5 p-3 text-xs leading-relaxed text-foreground">
-            <div className="flex items-center gap-1.5 font-semibold text-accent mb-1">
+          <div className="mt-3.5 rounded-2xl border border-accent/25 bg-[#fff8f7] dark:bg-accent/10 p-4 text-xs leading-relaxed text-foreground shadow-xs">
+            <div className="flex items-center gap-2 font-bold text-accent mb-1.5">
               <span>✨ {activeAgent}</span>
-              <span className="text-[10px] text-muted font-normal">just now</span>
+              <span className="text-[10px] text-muted font-normal">Work Graph reasoning · just now</span>
             </div>
-            {response}
+            <p className="text-[12.5px] leading-relaxed">{response}</p>
           </div>
         )}
       </div>

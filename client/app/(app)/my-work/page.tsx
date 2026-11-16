@@ -222,12 +222,24 @@ export default function MyWorkPage() {
                             </Link>
                           </div>
 
-                          {/* Project Tag */}
-                          {i.project && (
-                            <span className="hidden max-w-36 truncate rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted sm:inline">
-                              {i.project}
-                            </span>
-                          )}
+                          {/* Project Tag & Badges */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {i.project && (
+                              <span className="hidden max-w-36 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-muted sm:inline">
+                                {i.project}
+                              </span>
+                            )}
+                            {i.clientId && (
+                              <span className="rounded-full bg-blue-500/10 text-blue-700 px-2.5 py-0.5 text-[10px] font-semibold">
+                                Client Task
+                              </span>
+                            )}
+                            {i.status === "blocked" && i.blockedReason && (
+                              <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 text-[10px] font-semibold">
+                                Blocked
+                              </span>
+                            )}
+                          </div>
 
                           {/* Priority */}
                           <div className="shrink-0">
