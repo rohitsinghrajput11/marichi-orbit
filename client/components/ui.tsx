@@ -16,13 +16,13 @@ export function Button({ variant = "primary", size = "md", className, ...props }
   return (
     <button
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-        size === "sm" ? "h-8 px-2.5 text-xs [&_svg]:size-3.5" : size === "lg" ? "h-11 px-5 text-sm" : "h-9 px-3.5 text-[13px]",
-        variant === "primary" && "bg-[#1e1f21] text-white shadow-xs hover:bg-[#2d2f34] dark:bg-white dark:text-[#1e1f21] dark:hover:bg-slate-200",
-        variant === "accent" && "bg-accent text-accent-foreground shadow-xs hover:bg-[var(--accent-hover)]",
-        variant === "secondary" && "border border-border bg-surface text-foreground shadow-xs hover:border-border-strong hover:bg-surface-2",
+        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+        size === "sm" ? "h-8 px-3.5 text-xs [&_svg]:size-3.5" : size === "lg" ? "h-11 px-6 text-sm" : "h-9 px-4.5 text-[13px]",
+        variant === "primary" && "bg-primary text-primary-foreground shadow-xs hover:bg-black hover:shadow-card dark:hover:bg-white/90",
+        variant === "accent" && "bg-accent text-accent-foreground shadow-xs hover:bg-[var(--accent-hover)] hover:shadow-card",
+        variant === "secondary" && "border border-border bg-surface text-foreground shadow-xs hover:border-foreground/40",
         variant === "danger" && "bg-danger text-white shadow-xs hover:bg-danger/90",
-        variant === "ghost" && "text-foreground/80 hover:bg-surface-2 hover:text-foreground",
+        variant === "ghost" && "font-medium text-foreground/80 hover:bg-surface-2 hover:text-foreground",
         className,
       )}
       {...props}
@@ -31,12 +31,12 @@ export function Button({ variant = "primary", size = "md", className, ...props }
 }
 
 const fieldClass =
-  "rounded-lg border border-border bg-surface px-3 py-1.5 text-[13.5px] text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted/65 hover:border-border-strong focus:border-accent focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:bg-surface-2 disabled:opacity-70";
+  "rounded-xl border border-border bg-surface px-3.5 py-1.5 text-[13.5px] text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted/65 hover:border-border-strong focus:border-accent focus:ring-4 focus:ring-ring disabled:cursor-not-allowed disabled:bg-surface-2 disabled:opacity-70";
 
 const width = (className?: string) => (/(^|\s)(w-|max-w-|flex-1)/.test(className ?? "") ? "" : "w-full");
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cn(fieldClass, width(props.className), "h-9", props.className)} />;
+  return <input {...props} className={cn(fieldClass, width(props.className), "h-10", props.className)} />;
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -45,7 +45,7 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 
 export function Select({ options, placeholder, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { options: (string | { value: string; label: string })[]; placeholder?: string }) {
   return (
-    <select {...props} className={cn(fieldClass, width(props.className), "select-chevron h-9 cursor-pointer appearance-none pr-9", props.className)}>
+    <select {...props} className={cn(fieldClass, width(props.className), "select-chevron h-10 cursor-pointer appearance-none pr-9", props.className)}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => {
         const value = typeof o === "string" ? o : o.value;
@@ -63,7 +63,7 @@ export function Select({ options, placeholder, ...props }: SelectHTMLAttributes<
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[12.5px] font-medium text-foreground/85">{label}</span>
+      <span className="text-[12.5px] font-semibold text-foreground/90">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted">{hint}</span>}
     </label>
@@ -71,15 +71,15 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("rounded-xl border border-border bg-surface shadow-xs transition-shadow", className)}>{children}</div>;
+  return <div className={cn("rounded-2xl border border-border/80 bg-surface shadow-xs transition-[box-shadow,border-color,transform]", className)}>{children}</div>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="animate-rise mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-foreground">{title}</h1>
-        {description && <p className="mt-1 text-[13.5px] text-muted">{description}</p>}
+        <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.035em] text-foreground md:text-[32px]">{title}</h1>
+        {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -115,7 +115,7 @@ export function Badge({ children, tone, className }: { children: ReactNode; tone
   const key = tone ?? (typeof children === "string" ? statusTone[children.toLowerCase()] ?? "gray" : "gray");
   const status = typeof children === "string" && !tone;
   return (
-    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium whitespace-nowrap ring-1 ring-inset", tones[key] ?? tones.gray, className)}>
+    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold whitespace-nowrap ring-1 ring-inset", tones[key] ?? tones.gray, className)}>
       {status && <span className={cn("size-1.5 rounded-full", dots[key] ?? dots.gray)} />}
       {typeof children === "string" ? labelize(children) : children}
     </span>
@@ -172,11 +172,11 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="animate-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[8vh] backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div className={cn("animate-dialog w-full rounded-2xl border border-border bg-surface shadow-pop", wide ? "max-w-2xl" : "max-w-md")} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="flex items-center justify-between gap-4 border-b border-border/70 px-6 py-4">
-          <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
-          <button onClick={onClose} className="-mr-1 flex size-7 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-foreground" aria-label="Close">
+    <div className="animate-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#101113]/55 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={onClose}>
+      <div className={cn("animate-dialog w-full overflow-hidden rounded-3xl border border-border bg-surface shadow-pop", wide ? "max-w-2xl" : "max-w-md")} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="flex items-center justify-between gap-4 border-b border-border/70 px-6 py-4.5">
+          <h2 className="text-[17px] font-bold tracking-tight text-foreground">{title}</h2>
+          <button onClick={onClose} className="-mr-1 flex size-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-foreground" aria-label="Close">
             <X className="size-4" />
           </button>
         </div>
@@ -188,13 +188,13 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 
 export function Table({ head, children, empty }: { head: string[]; children: ReactNode; empty?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead className="border-b border-border bg-surface-2/60">
             <tr>
               {head.map((h, i) => (
-                <th key={`${h}-${i}`} className="h-9 px-4 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap text-muted">
+                <th key={`${h}-${i}`} className="h-10 px-4 text-[11px] font-bold uppercase tracking-[0.08em] whitespace-nowrap text-muted">
                   {h}
                 </th>
               ))}
@@ -209,13 +209,13 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
 }
 
 export function Td({ children, className }: { children?: ReactNode; className?: string }) {
-  return <td className={cn("h-11 px-4 py-2 align-middle text-[13px]", className)}>{children}</td>;
+  return <td className={cn("h-12 px-4 py-2 align-middle text-[13px]", className)}>{children}</td>;
 }
 
 export function Empty({ text, icon: Icon = Inbox }: { text: string; icon?: LucideIcon }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
-      <span className="flex size-11 items-center justify-center rounded-2xl border border-border bg-surface-2 text-muted shadow-xs">
+    <div className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent-ink">
         <Icon className="size-5" strokeWidth={1.75} />
       </span>
       <span className="max-w-xs text-sm text-muted">{text}</span>
@@ -234,21 +234,21 @@ export function Spinner() {
 
 export function ErrorText({ error }: { error?: string | null }) {
   if (!error) return null;
-  return <div className="rounded-lg border border-danger/20 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">{error}</div>;
+  return <div className="rounded-xl border border-danger/20 bg-danger/10 px-3.5 py-2.5 text-[13px] font-medium text-danger">{error}</div>;
 }
 
 export function Stat({ label, value, sub, icon: Icon }: { label: string; value: ReactNode; sub?: string; icon?: LucideIcon }) {
   return (
-    <Card className="p-4 transition-all hover:border-border-strong">
+    <Card className="group p-5 hover:-translate-y-0.5 hover:border-foreground/15 hover:shadow-card">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-muted">{label}</span>
+        <span className="text-[12.5px] font-semibold text-muted">{label}</span>
         {Icon && (
-          <span className="flex size-7 items-center justify-center rounded-lg bg-surface-2 text-muted">
-            <Icon className="size-3.5" strokeWidth={2} />
+          <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent-ink transition-transform group-hover:scale-105">
+            <Icon className="size-4" strokeWidth={2} />
           </span>
         )}
       </div>
-      <div className="mt-2.5 text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground">{value}</div>
+      <div className="mt-3 text-[30px] leading-none font-bold tracking-[-0.03em] tabular-nums text-foreground">{value}</div>
       {sub && <div className="mt-2 text-xs text-muted">{sub}</div>}
     </Card>
   );
@@ -271,7 +271,7 @@ export function Tabs({ tabs, value, onChange }: { tabs: { value: string; label: 
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.2 text-[11px] font-semibold tabular-nums",
-                value === t.value ? "bg-accent/10 text-accent" : "bg-surface-2 text-muted group-hover:text-foreground",
+                value === t.value ? "bg-accent-soft text-accent-ink" : "bg-surface-2 text-muted group-hover:text-foreground",
               )}
             >
               {t.count}
@@ -296,6 +296,11 @@ export function formatDateTime(value?: string | null) {
 export function formatMoney(value?: number | null, currency = "USD") {
   if (value === undefined || value === null) return "—";
   return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+}
+
+export function localToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 export function toDateInput(value?: string | null) {

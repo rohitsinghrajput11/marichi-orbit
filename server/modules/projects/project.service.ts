@@ -18,6 +18,7 @@ import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { Workspace } from "../workspaces/workspace.model.js";
 import { ProjectCounter } from "./project-counter.model.js";
+import { RateCard } from "../rate-cards/rate-card.model.js";
 import { Project } from "./project.model.js";
 
 const TRANSITIONS: Record<string, string[]> = {
@@ -271,6 +272,10 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
   const basic = ["name", "description", "priority", "startDate", "dueDate", "ownerId", "projectManagerId"];
   if (basic.some((f) => data[f] !== undefined) || data.status || data.health) await authorize(user, "project.update", target);
 
+  for (const userId of [data.ownerId, data.projectManagerId].filter(Boolean)) {
+    const found = await User.exists({ _id: userId, orgId: user.orgId, isExternal: false, status: "active" });
+    if (!found) throw new HttpError(400, "Owner and project manager must be active internal users");
+  }
   for (const field of basic) {
     if (data[field] !== undefined) project.set(field, data[field]);
   }
@@ -311,6 +316,10 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
     if (["sowId", "billingModel", "contractValue", "currency"].some((f) => d[f] !== undefined)) await authorize(user, "contract.manage", target);
     if (["budgetHours", "budgetAmount"].some((f) => d[f] !== undefined)) await authorize(user, "budget.manage", target);
     if (d.rateCardId !== undefined) await authorize(user, "rate.manage", target);
+    if (d.rateCardId) {
+      const card = await RateCard.exists({ _id: d.rateCardId, orgId: user.orgId, status: "active", $or: [{ projectId: project._id }, { projectId: null }] });
+      if (!card) throw new HttpError(400, "Rate card must be an active card from your organization");
+    }
     const converted = toServiceDetails(d);
     for (const [key, value] of Object.entries(converted ?? {})) {
       if (value !== undefined) project.set(`serviceDetails.${key}`, value);

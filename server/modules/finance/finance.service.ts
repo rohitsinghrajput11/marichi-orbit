@@ -20,7 +20,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 :
 
 export async function computeFinancials(project: any) {
   const details = project.serviceDetails ?? {};
-  const card = details.rateCardId ? await RateCard.findOne({ _id: details.rateCardId, status: "active" }).lean() : null;
+  const card = details.rateCardId ? await RateCard.findOne({ _id: details.rateCardId, orgId: project.orgId, status: "active" }).lean() : null;
   const logs = await TimeLog.find({ projectId: project._id, status: { $in: ["approved", "submitted"] } }).lean();
   const users = new Map((await User.find({ _id: { $in: logs.map((l) => l.userId) } }).select("designation").lean()).map((u) => [u._id.toString(), u]));
 
@@ -206,7 +206,7 @@ async function invoiceRows(user: AuthUser, clientId: string, from: Date, to: Dat
   const projects = await Project.find({ orgId: user.orgId, clientId, type: "service" }).lean();
   const rows = [];
   for (const project of projects) {
-    const card = project.serviceDetails?.rateCardId ? await RateCard.findOne({ _id: project.serviceDetails.rateCardId, status: "active" }).lean() : null;
+    const card = project.serviceDetails?.rateCardId ? await RateCard.findOne({ _id: project.serviceDetails.rateCardId, orgId: project.orgId, status: "active" }).lean() : null;
     const logs = await TimeLog.find({ projectId: project._id, status: "approved", billable: true, date: { $gte: from, $lte: to } })
       .populate("userId", "name designation")
       .populate("workItemId", "key title")

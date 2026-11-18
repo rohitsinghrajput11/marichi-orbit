@@ -199,6 +199,7 @@ export async function changeStatus(user: AuthUser, userId: string, status: "acti
 
 export async function revokeSessions(user: AuthUser, userId: string) {
   await authorize(user, "user.deactivate");
+  if (!(await User.exists({ _id: userId, orgId: user.orgId }))) throw new HttpError(404, "User not found");
   await revokeAllSessions(userId);
   await recordAudit({ user, action: "user.sessions_revoked", entityType: "User", entityId: userId });
 }

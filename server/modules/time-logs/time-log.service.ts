@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { authorize, loadVisibleProject, matchingGrants } from "../roles/authorization.service.js";
@@ -108,19 +109,20 @@ export async function listMyTimeLogs(user: AuthUser, query: any) {
   return TimeLog.find(filter).populate("workItemId", "key title").sort({ date: -1 }).limit(1000).lean();
 }
 
-async function teamFilter(user: AuthUser, project: any) {
+export async function teamFilter(user: AuthUser, project: any): Promise<Record<string, any>> {
   await authorize(user, "time.view.team", { project });
   const grants = await matchingGrants(user, "time.view.team", { project });
   if (grants.some((g) => !g.conditions.includes("team_scope"))) return {};
   const teams = await Team.find({ orgId: user.orgId, leadId: user.id }).lean();
-  return { userId: { $in: [user.id, ...teams.flatMap((t) => t.memberIds.map(String))] } };
+  const ids = [...new Set([user.id, ...teams.flatMap((t) => t.memberIds.map(String))])];
+  return { userId: { $in: ids.map((id) => new Types.ObjectId(id)) } };
 }
 
 export async function listProjectTimeLogs(user: AuthUser, projectId: string, query: any) {
   const project = await loadVisibleProject(user, projectId);
   const filter: Record<string, any> = { projectId: project._id, ...(await teamFilter(user, project)) };
   if (query.status) filter.status = query.status;
-  if (query.userId) filter.userId = query.userId;
+  if (query.userId) filter.$and = [{ userId: query.userId }];
   if (query.from || query.to) filter.date = {};
   if (query.from) filter.date.$gte = query.from;
   if (query.to) filter.date.$lte = query.to;
@@ -155,7 +157,7 @@ export async function projectTimeSummary(user: AuthUser, projectId: string) {
 }
 
 export async function mySummary(user: AuthUser, query: any) {
-  const match: Record<string, any> = { userId: user.id };
+  const match: Record<string, any> = { userId: new Types.ObjectId(user.id) };
   if (query.from || query.to) match.date = {};
   if (query.from) match.date.$gte = query.from;
   if (query.to) match.date.$lte = query.to;
@@ -170,10 +172,13 @@ export async function startTimer(user: AuthUser, workItemId: string) {
 }
 
 export async function stopTimer(user: AuthUser, description?: string) {
-  const timer = await Timer.findOneAndDelete({ userId: user.id });
+  const timer = await Timer.findOne({ userId: user.id });
   if (!timer) throw new HttpError(404, "No timer is running");
   const hours = Math.max(0.25, Math.round(((Date.now() - timer.startedAt.getTime()) / 3600000) * 4) / 4);
-  return createTimeLog(user, { workItemId: timer.workItemId.toString(), date: timer.startedAt, hours: Math.min(hours, 24), description });
+  const date = new Date(Date.UTC(timer.startedAt.getUTCFullYear(), timer.startedAt.getUTCMonth(), timer.startedAt.getUTCDate()));
+  const log = await createTimeLog(user, { workItemId: timer.workItemId.toString(), date, hours: Math.min(hours, 24), description });
+  await Timer.deleteOne({ _id: timer._id });
+  return log;
 }
 
 export async function getTimer(user: AuthUser) {

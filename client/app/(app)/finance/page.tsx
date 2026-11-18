@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, cn, formatDate, formatMoney, toDateInput } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, cn, formatDate, formatMoney, localToday, toDateInput } from "@/components/ui";
 import { api, download, money, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -214,7 +214,7 @@ function BillableTab() {
 
 type EntryForm = { mode: "user" | "designation"; userId: string; designation: string; billRate: string; costRate: string; effectiveFrom: string; effectiveTo: string };
 
-const blankEntry = (): EntryForm => ({ mode: "designation", userId: "", designation: "", billRate: "", costRate: "", effectiveFrom: new Date().toISOString().slice(0, 10), effectiveTo: "" });
+const blankEntry = (): EntryForm => ({ mode: "designation", userId: "", designation: "", billRate: "", costRate: "", effectiveFrom: localToday(), effectiveTo: "" });
 
 function RateCardsTab() {
   const { can } = useAuth();
@@ -469,7 +469,7 @@ function RateCardModal({ card, projects, users, onClose, onSaved }: { card: Rate
 
 function InvoiceTab() {
   const clients = useApi<Client[]>("/clients");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const monthStart = today.slice(0, 8) + "01";
   const [clientId, setClientId] = useState("");
   const [from, setFrom] = useState(monthStart);

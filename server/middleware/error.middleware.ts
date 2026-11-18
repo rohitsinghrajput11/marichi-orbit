@@ -23,6 +23,9 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
   if (err?.name === "ValidationError" || err?.name === "CastError" || err?.name === "MulterError") {
     return res.status(400).json({ message: err.message });
   }
+  if (typeof err?.status === "number" && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ message: err.expose === false ? "Bad request" : err.message });
+  }
   console.error(err);
   res.status(500).json({ message: "Internal server error" });
 }

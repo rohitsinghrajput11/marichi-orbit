@@ -79,7 +79,7 @@ export default function LoginPage() {
       setError("Please enter the 6-digit one-time code.");
       return;
     }
-    run(async () => finish(await api<Tokens>("/auth/client/verify-otp", { body: { email: email.trim(), code: code.trim() } })));
+    run(async () => handleResult(await api<LoginResult>("/auth/client/verify-otp", { body: { email: email.trim(), code: code.trim() } })));
   };
 
   const enable = (e: React.FormEvent) => {

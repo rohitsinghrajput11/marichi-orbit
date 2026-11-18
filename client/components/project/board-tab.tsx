@@ -179,7 +179,7 @@ function SprintBoard({ sprintId, project }: { sprintId: string; project: Project
                         <span className="font-mono text-[11px] font-semibold">{item.key}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
+                        {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
                         <span className="text-[11px]">{labelize(item.type)}</span>
                       </div>
                     </div>
@@ -293,8 +293,8 @@ export function StatusBoard({ project }: { project: Project }) {
         method: "PATCH",
         body: { status: "blocked", ...payload },
       });
-    } finally {
       setBlockingItem(null);
+    } finally {
       reloadAll();
     }
   };
@@ -320,8 +320,8 @@ export function StatusBoard({ project }: { project: Project }) {
           deliverableAttachmentId,
         },
       });
-    } finally {
       setCompletingItem(null);
+    } finally {
       reloadAll();
     }
   };
@@ -428,7 +428,7 @@ export function StatusBoard({ project }: { project: Project }) {
                           <span className="font-mono text-[11px] font-semibold">{item.key}</span>
                         </div>
                         <div className="flex items-center gap-1">
-                          {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
+                          {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-semibold">Client</span>}
                           <span className="text-[11px]">{labelize(item.type)}</span>
                         </div>
                       </div>

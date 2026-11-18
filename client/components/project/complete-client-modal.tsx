@@ -40,9 +40,12 @@ function CompleteClientModalContent({
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       setError(null);
       await onConfirm({
@@ -52,6 +55,8 @@ function CompleteClientModalContent({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to complete item.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -138,7 +143,7 @@ function CompleteClientModalContent({
         <ErrorText error={error} />
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy || submitting}>
             Cancel
           </Button>
           <Button variant="accent" disabled={busy} className="gap-1.5 font-semibold">

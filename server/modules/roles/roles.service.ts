@@ -119,7 +119,10 @@ export async function updateCustomRole(user: AuthUser, roleId: string, data: any
     );
     role.permissions = data.permissions.map((code: string) => role.permissions.find((p) => p.code === code) ?? { code, conditions: [] });
     role.version += 1;
-    if (addsSensitive) role.status = "pending_approval";
+    if (addsSensitive) {
+      role.status = "pending_approval";
+      role.pendingChangeBy = user.id as any;
+    }
   }
   if (data.name) role.name = data.name;
   if (data.description !== undefined) role.description = data.description;
@@ -133,6 +136,7 @@ export async function approveRole(user: AuthUser, roleId: string) {
   const role = await Role.findOne({ _id: roleId, orgId: user.orgId, status: "pending_approval" });
   if (!role) throw new HttpError(404, "Pending role not found");
   if (role.createdBy?.toString() === user.id) throw new HttpError(403, "You cannot approve a role you designed");
+  if (role.pendingChangeBy?.toString() === user.id) throw new HttpError(403, "You cannot approve your own change to this role");
   role.status = "active";
   role.approvedBy = user.id as any;
   await role.save();

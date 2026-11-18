@@ -8,6 +8,7 @@ import { RoleBinding } from "../roles/role-binding.model.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
+import { JobRun } from "./job-run.model.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const OPEN = { $nin: ["done", "cancelled", "accepted"] };
@@ -99,23 +100,37 @@ export async function budgetChecks() {
   return projects.length;
 }
 
-let lastDailyRun = "";
+async function claim(name: string, today: string) {
+  try {
+    const res = await JobRun.updateOne({ name, lastRun: { $ne: today } }, { $set: { lastRun: today } }, { upsert: true });
+    return res.modifiedCount + res.upsertedCount > 0;
+  } catch (err: any) {
+    if (err?.code === 11000) return false;
+    throw err;
+  }
+}
+
+const DAILY_JOBS: [string, () => Promise<unknown>, ((now: Date) => boolean)?][] = [
+  ["expireBindings", expireBindings],
+  ["expiryWarnings", expiryWarnings],
+  ["suspendDormantAccounts", suspendDormantAccounts],
+  ["budgetChecks", budgetChecks],
+  ["dailyDigest", dailyDigest],
+  ["timesheetReminders", timesheetReminders, (now) => now.getUTCDay() === 5],
+];
 
 export function startJobs() {
   const run = async () => {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
-    if (now.getUTCHours() < 3 || lastDailyRun === today) return;
-    lastDailyRun = today;
-    try {
-      await expireBindings();
-      await expiryWarnings();
-      await suspendDormantAccounts();
-      await budgetChecks();
-      await dailyDigest();
-      if (now.getUTCDay() === 5) await timesheetReminders();
-    } catch (err) {
-      console.error("Scheduled job failed", err);
+    if (now.getUTCHours() < 3) return;
+    for (const [name, job, when] of DAILY_JOBS) {
+      if (when && !when(now)) continue;
+      try {
+        if (await claim(name, today)) await job();
+      } catch (err) {
+        console.error(`Scheduled job ${name} failed`, err);
+      }
     }
   };
   setInterval(run, 60 * 60 * 1000).unref();

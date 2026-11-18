@@ -8,6 +8,7 @@ import * as schema from "./auth.validation.js";
 const router = Router();
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 20), standardHeaders: true, legacyHeaders: false });
+const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.REFRESH_RATE_LIMIT ?? 600), standardHeaders: true, legacyHeaders: false });
 
 router.post("/login", authLimiter, validate(schema.loginSchema), controller.login);
 router.post("/client/request-otp", authLimiter, validate(schema.clientOtpRequestSchema), controller.requestClientOtp);
@@ -18,7 +19,7 @@ router.post("/mfa/enable", authLimiter, validate(schema.mfaEnableSchema), contro
 router.post("/me/mfa/setup", requireAuth, controller.setupMfa);
 router.post("/me/mfa/enable", requireAuth, validate(schema.mfaEnableSchema), controller.enableMfa);
 router.post("/me/mfa/disable", requireAuth, validate(schema.mfaDisableSchema), controller.disableMfa);
-router.post("/refresh", authLimiter, controller.refresh);
+router.post("/refresh", refreshLimiter, controller.refresh);
 router.post("/logout", requireAuth, controller.logout);
 router.post("/logout-all", requireAuth, controller.logoutAll);
 router.post("/forgot-password", authLimiter, validate(schema.forgotPasswordSchema), controller.forgotPassword);

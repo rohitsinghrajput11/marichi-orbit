@@ -44,6 +44,7 @@ function BlockerModalContent({
   const [email, setEmail] = useState(() => item.blockedByEmail ?? "");
   const [name, setName] = useState(() => item.blockedByName ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSelectMember = (userId: string) => {
     setSelectedUserId(userId);
@@ -63,6 +64,8 @@ function BlockerModalContent({
       setError("Please describe what is blocking this task.");
       return;
     }
+    if (submitting) return;
+    setSubmitting(true);
     try {
       setError(null);
       await onConfirm({
@@ -74,6 +77,8 @@ function BlockerModalContent({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record blocker.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -151,10 +156,10 @@ function BlockerModalContent({
         <ErrorText error={error} />
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy || submitting}>
             Cancel
           </Button>
-          <Button variant="danger" disabled={busy || !reason.trim()}>
+          <Button variant="danger" disabled={busy || submitting || !reason.trim()}>
             {busy ? "Sending notification…" : "Block Task & Send Email"}
           </Button>
         </div>

@@ -147,7 +147,7 @@ function Section({ title, description, children }: { title: string; description?
   return (
     <section className="space-y-3.5">
       <div>
-        <h2 className="text-[16px] font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 className="text-[20px] font-bold tracking-[-0.03em] text-foreground">{title}</h2>
         {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
       </div>
       {children}
@@ -241,11 +241,12 @@ function BudgetAlerts({ alerts }: { alerts: NonNullable<Dashboard["budgetAlerts"
 }
 
 // Asana Iconic Private Notepad Widget
-function PrivateNotepad() {
+function PrivateNotepad({ userId }: { userId: string }) {
+  const storageKey = `orbit.private_notepad.${userId}`;
   const [note, setNote] = useState(() => {
     if (typeof window === "undefined") return "";
     try {
-      return localStorage.getItem("orbit.private_notepad") || "";
+      return localStorage.getItem(storageKey) || "";
     } catch {
       return "";
     }
@@ -254,7 +255,7 @@ function PrivateNotepad() {
   const handleChange = (val: string) => {
     setNote(val);
     try {
-      localStorage.setItem("orbit.private_notepad", val);
+      localStorage.setItem(storageKey, val);
     } catch {
       // ignore
     }
@@ -401,7 +402,7 @@ function AiTeammatesWidget() {
   const AgentIcon = currentAgent.component;
 
   return (
-    <Card className="overflow-hidden border border-border/80 bg-gradient-to-b from-white to-[#fbfcfd] p-5.5 shadow-xs">
+    <Card className="overflow-hidden border border-border/80 bg-surface p-5.5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
         <div className="flex items-center gap-3">
           <div className="flex size-11 items-center justify-center rounded-2xl bg-surface-2 p-1 border border-border/60 shadow-xs">
@@ -410,7 +411,7 @@ function AiTeammatesWidget() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-bold text-foreground">{currentAgent.name}</span>
-              <span className="rounded-full bg-[#fbe2e7] px-2.5 py-0.5 text-[10px] font-bold text-[#901f37]">
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-ink">
                 AI Teammate
               </span>
             </div>
@@ -431,7 +432,7 @@ function AiTeammatesWidget() {
               className={cn(
                 "rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                 activeAgent === ag.name
-                  ? "bg-[#151617] text-white shadow-xs"
+                  ? "bg-primary text-primary-foreground shadow-xs"
                   : "bg-surface-2 text-muted hover:bg-surface-2/80 hover:text-foreground"
               )}
             >
@@ -468,7 +469,7 @@ function AiTeammatesWidget() {
         </div>
 
         {response && (
-          <div className="mt-3.5 rounded-2xl border border-accent/25 bg-[#fff8f7] dark:bg-accent/10 p-4 text-xs leading-relaxed text-foreground shadow-xs">
+          <div className="mt-3.5 rounded-2xl border border-accent/25 bg-accent-soft/50 p-4 text-xs leading-relaxed text-foreground shadow-xs">
             <div className="flex items-center gap-2 font-bold text-accent mb-1.5">
               <span>✨ {activeAgent}</span>
               <span className="text-[10px] text-muted font-normal">Work Graph reasoning · just now</span>
@@ -677,7 +678,7 @@ export default function DashboardPage() {
               />
             </div>
             <div>
-              <PrivateNotepad />
+              <PrivateNotepad key={me?.user._id} userId={me?.user._id ?? "anonymous"} />
             </div>
           </div>
         </Section>
@@ -689,51 +690,48 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-10">
-      <div className="relative overflow-hidden rounded-[24px] border border-[#f1d8d2] bg-gradient-to-br from-[#fff5f1] via-[#fffaf7] to-[#f4efff] px-6 py-7 md:px-9 md:py-9">
-        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full bg-[#f7c9da]/35 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-[#d7c8ff]/25 blur-3xl" />
+      <div className="animate-rise relative overflow-hidden rounded-3xl border border-white/[0.06] bg-obsidian px-6 py-8 text-white shadow-pop md:px-10 md:py-11">
+        <div className="hero-glow pointer-events-none absolute -top-48 left-1/2 size-[560px] -translate-x-1/2" />
+        <div className="dot-grid-dark pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]" />
         <div className="relative flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a2605b]">{formattedToday()}</div>
-          <h1 className="mt-2 max-w-xl text-3xl font-semibold leading-tight text-[#211e1d] md:text-4xl">
-            {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}!
-          </h1>
-          <p className="mt-2.5 max-w-lg text-sm leading-6 text-[#665d5a]">Here&apos;s what&apos;s happening across your work today.</p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/80 border border-[#f1d8d2] px-3 py-1 text-xs font-semibold text-[#211e1d] shadow-2xs">
-              {data.myWork.open} Open Tasks
-            </span>
-            <span className="rounded-full bg-white/80 border border-[#f1d8d2] px-3 py-1 text-xs font-semibold text-[#211e1d] shadow-2xs">
-              {data.portfolio?.total ?? data.projects?.length ?? data.managedProjects?.length ?? 0} Projects Active
-            </span>
-            <span
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-semibold shadow-2xs",
-                (data.blockedItems?.length ?? 0) > 0
-                  ? "bg-amber-500/15 text-amber-900 border border-amber-300"
-                  : "bg-emerald-500/15 text-emerald-900 border border-emerald-300"
-              )}
-            >
-              {(data.blockedItems?.length ?? 0) > 0 ? `${data.blockedItems?.length} Blocked Items` : "Zero Blockers"}
-            </span>
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/50">{formattedToday()}</div>
+            <h1 className="mt-3 max-w-2xl text-[34px] leading-[1.06] font-bold tracking-[-0.04em] text-white md:text-[46px]">
+              {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-white/65">Here&apos;s what&apos;s happening across your work today.</p>
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-[#fbe2e7] px-4 py-2 text-[12.5px] font-semibold text-[#901f37]">
+                {data.myWork.open} open tasks
+              </span>
+              <span className="rounded-full bg-white/[0.08] px-4 py-2 text-[12.5px] font-semibold text-white/85">
+                {data.portfolio?.total ?? data.projects?.length ?? data.managedProjects?.length ?? 0} active projects
+              </span>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold",
+                  (data.blockedItems?.length ?? 0) > 0 ? "bg-amber-400/15 text-amber-300" : "bg-emerald-400/15 text-emerald-300",
+                )}
+              >
+                <span className={cn("size-1.5 rounded-full", (data.blockedItems?.length ?? 0) > 0 ? "bg-amber-300" : "bg-emerald-300")} />
+                {(data.blockedItems?.length ?? 0) > 0 ? `${data.blockedItems?.length} blocked` : "Zero blockers"}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
           <Link
             href="/my-work"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#1c1b1b] px-5 text-xs font-semibold text-white shadow-sm transition-transform hover:-translate-y-0.5"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[13px] font-semibold text-[#101113] shadow-sm transition-all hover:-translate-y-0.5 hover:bg-white/90"
           >
-            <CheckCircle2 className="size-3.5 text-[#ffb4a8]" />
+            <CheckCircle2 className="size-4 text-[#f06a6a]" />
             <span>View my tasks</span>
           </Link>
         </div>
-      </div>
       </div>
 
       <AiTeammatesWidget />
 
       {noProjects && !client && (
-        <Card className="border-[#eadff5] bg-[#fcf9ff] p-6 shadow-none">
+        <Card className="dot-grid bg-surface-2/60 p-6 shadow-none">
           <div className="flex items-center gap-2">
             <Sparkles className="size-5 text-accent" />
             <h2 className="text-base font-semibold">Welcome to your new workspace</h2>
@@ -746,8 +744,8 @@ export default function DashboardPage() {
               { href: "/projects", step: "3", title: "Start a project", text: "Plan milestones, tasks, and roadmaps." },
               { href: "/people", step: "4", title: "Invite team", text: "Bring collaborators and clients on board." },
             ].map((s) => (
-              <Link key={s.href} href={s.href} className="group rounded-xl border border-border p-4 transition-all hover:border-accent hover:shadow-xs">
-                <span className="flex size-6 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">{s.step}</span>
+              <Link key={s.href} href={s.href} className="group rounded-2xl border border-border bg-surface p-4 transition-all hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-card">
+                <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-ink">{s.step}</span>
                 <div className="mt-2 font-semibold text-[13px] text-foreground group-hover:text-accent transition-colors">{s.title}</div>
                 <div className="mt-0.5 text-xs text-muted">{s.text}</div>
               </Link>

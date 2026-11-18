@@ -187,7 +187,7 @@ function ProfileTab() {
                       ? "bg-[#f06a6a]/60 cursor-not-allowed opacity-80"
                       : emailNotifications
                       ? "bg-[#f06a6a] cursor-pointer"
-                      : "bg-muted-foreground/30 hover:bg-muted-foreground/40 cursor-pointer"
+                      : "bg-border-strong hover:bg-muted/50 cursor-pointer"
                   }`}
                 >
                   <span

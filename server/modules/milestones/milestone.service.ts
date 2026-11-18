@@ -73,12 +73,16 @@ export async function updateMilestone(user: AuthUser, milestoneId: string, data:
   await validate(project, { ...milestone.toObject(), ...data });
   if (data.isBillingMilestone !== undefined || data.billingAmount !== undefined) await authorize(user, "contract.manage", { project });
 
+  if (milestone.billingStatus === "invoiced" && data.status !== undefined && data.status !== milestone.status) {
+    throw new HttpError(422, "An invoiced milestone cannot change status");
+  }
   const before = milestone.toObject();
   for (const field of ["name", "description", "kind", "phaseId", "ownerId", "startDate", "dueDate", "status", "isBillingMilestone"]) {
     if (data[field] !== undefined) milestone.set(field, data[field]);
   }
   if (data.billingAmount !== undefined) milestone.billingAmount = mongoose.Types.Decimal128.fromString(String(data.billingAmount));
   if (data.status === "completed" && !milestone.completedAt) milestone.completedAt = new Date();
+  if (milestone.status === "completed" && milestone.isBillingMilestone && milestone.billingStatus !== "invoiced") milestone.billingStatus = "ready_for_invoice";
   await milestone.save();
   await recordAudit({ user, action: "milestone.updated", entityType: "Milestone", entityId: milestone._id, projectId: project._id, before, after: milestone.toObject() });
   return milestone;
@@ -111,7 +115,7 @@ export async function checkMilestoneCompletion(user: AuthUser | null, milestoneI
 
   milestone.status = "completed";
   milestone.completedAt = new Date();
-  if (milestone.isBillingMilestone) milestone.billingStatus = "ready_for_invoice";
+  if (milestone.isBillingMilestone && milestone.billingStatus !== "invoiced") milestone.billingStatus = "ready_for_invoice";
   await milestone.save();
   await recordAudit({ user, orgId: milestone.orgId, action: "milestone.completed", entityType: "Milestone", entityId: milestone._id, projectId: milestone.projectId });
 

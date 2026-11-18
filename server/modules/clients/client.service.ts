@@ -110,6 +110,10 @@ export async function updateClient(user: AuthUser, clientId: string, data: any) 
   const blocked = Object.keys(data).filter((key) => !allowed.includes(key));
   if (blocked.length > 0) throw new HttpError(403, `You cannot edit: ${blocked.join(", ")}`);
 
+  if (data.status && data.status !== "active" && client.status === "active") {
+    const active = await Project.countDocuments({ clientId: client._id, status: { $in: ["planned", "active", "on_hold"] } });
+    if (active > 0) throw new HttpError(422, `Client still has ${active} active project(s)`);
+  }
   const before = client.toObject();
   for (const field of allowed) {
     if (data[field] !== undefined) client.set(field, data[field]);

@@ -41,12 +41,12 @@ const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
 };
 
 const TRANSITIONS: Record<string, string[]> = {
-  backlog: ["todo", "in_progress", "blocked", "cancelled"],
-  todo: ["backlog", "in_progress", "blocked", "cancelled"],
+  backlog: ["todo", "in_progress", "done", "blocked", "cancelled"],
+  todo: ["backlog", "in_progress", "done", "blocked", "cancelled"],
   in_progress: ["todo", "in_review", "done", "blocked", "cancelled"],
   in_review: ["in_progress", "done", "blocked", "cancelled"],
   blocked: ["backlog", "todo", "in_progress", "cancelled"],
-  done: ["in_progress"],
+  done: ["todo", "in_progress"],
   cancelled: ["backlog"],
   rejected: ["in_progress", "cancelled"],
   submitted_to_client: [],
@@ -306,6 +306,10 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
       throw new HttpError(400, "The selected client must match the project client");
     }
   }
+  if (data.deliverableAttachmentId) {
+    const attachment = await Attachment.exists({ _id: data.deliverableAttachmentId, projectId: project._id, deletedAt: null });
+    if (!attachment) throw new HttpError(400, "The deliverable attachment was not found on this project");
+  }
   await validateLinks(project, data);
   if (data.customFields !== undefined) {
     if (user.isExternal) throw new HttpError(403, "Clients cannot edit custom fields");
@@ -357,14 +361,11 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
         skipUserId: user.id,
       });
     }
-    let emailTo = item.blockedByEmail;
-    let recipientName = item.blockedByName || "Team Member";
-    if (!emailTo && item.blockedByUserId) {
-      const blockedUser = await User.findById(item.blockedByUserId).select("email name").lean();
-      if (blockedUser?.email) {
-        emailTo = blockedUser.email;
-        if (!item.blockedByName && blockedUser.name) recipientName = blockedUser.name;
-      }
+    let emailTo = item.blockedByEmail?.toLowerCase();
+    const recipientName = item.blockedByName || "Team Member";
+    if (emailTo && item.blockedByUserId) {
+      const blockedUser = await User.findById(item.blockedByUserId).select("email").lean();
+      if (blockedUser?.email?.toLowerCase() === emailTo) emailTo = undefined;
     }
     if (emailTo) {
       const subject = `Action Required: Blocker on ${item.key} · ${item.title}`;
@@ -414,7 +415,11 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
     }
   }
   for (const cu of clientUsers) {
-    if (cu.email) emails.add(cu.email.toLowerCase());
+    if (cu.email) emails.delete(cu.email.toLowerCase());
+  }
+  if (emails.size > 0) {
+    const inactive = await User.find({ email: { $in: [...emails] }, status: { $ne: "active" } }).select("email").lean();
+    for (const u of inactive) emails.delete(u.email.toLowerCase());
   }
 
   let attachmentInfo = "";
@@ -469,7 +474,7 @@ export async function listWorkItems(user: AuthUser, projectId: string, query: an
   if (query.search) filter.$text = { $search: query.search };
 
   if (query.groupBy) {
-    const groups = await WorkItem.aggregate([{ $match: { ...filter, projectId: project._id } }, { $group: { _id: `$${query.groupBy}`, count: { $sum: 1 } } }]);
+    const groups = await WorkItem.aggregate([{ $match: WorkItem.where({ ...filter, projectId: project._id }).cast(WorkItem) }, { $group: { _id: `$${query.groupBy}`, count: { $sum: 1 } } }]);
     return { groupBy: query.groupBy, groups };
   }
 
@@ -615,7 +620,8 @@ export async function moveWorkItem(user: AuthUser, workItemId: string, targetPro
         key: await nextKey(target._id),
         ancestorIds: newAncestors,
         depth: item.depth + depthShift,
-        $unset: { sprintId: 1, milestoneId: 1, releaseId: 1, ...(item._id.toString() === workItem._id.toString() ? { parentId: 1 } : {}) },
+        ...(target.clientId ? { clientId: target.clientId } : {}),
+        $unset: { sprintId: 1, milestoneId: 1, releaseId: 1, ...(target.clientId ? {} : { clientId: 1 }), ...(item._id.toString() === workItem._id.toString() ? { parentId: 1 } : {}) },
       }
     );
   }

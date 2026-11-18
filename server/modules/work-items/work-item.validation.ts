@@ -45,7 +45,7 @@ export const updateWorkItemSchema = z.object({
   clientId: objectId.nullable().optional(),
   assigneeId: objectId.nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
-  dueDate: z.coerce.date().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
   estimateHours: z.number().min(0).max(10000).optional(),
   storyPoints: z.number().min(0).max(1000).optional(),
   acceptanceCriteria: checklist.optional(),

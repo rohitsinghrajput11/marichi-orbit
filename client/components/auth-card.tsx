@@ -36,11 +36,11 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
 
         <div className="my-auto flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[390px]">
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent-ink">
               <Sparkles className="size-3" />
               <span>Workspace Portal</span>
             </div>
-            <h1 className="text-[28px] font-bold tracking-tight text-foreground">{title}</h1>
+            <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.04em] text-foreground">{title}</h1>
             {subtitle && <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>}
             <div className="mt-8">{children}</div>
 
@@ -66,14 +66,13 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
       </div>
 
       {/* Right Hero Column - Asana Vibe */}
-      <div className="relative hidden overflow-hidden bg-gradient-to-br from-[#1e1f21] via-[#24262b] to-[#1a1b1e] lg:flex flex-col justify-between p-14 text-white">
-        {/* Subtle background glow */}
-        <div className="pointer-events-none absolute -top-24 -right-24 size-[520px] rounded-full bg-[#f06a6a]/20 blur-[120px]" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 size-[480px] rounded-full bg-[#2d62ed]/20 blur-[120px]" />
+      <div className="relative m-3 hidden flex-col justify-between overflow-hidden rounded-[28px] bg-[#101113] p-14 ring-1 ring-white/[0.06] text-white lg:flex">
+        <div className="pointer-events-none absolute -top-40 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-[#f06a6a]/20 to-[#a32244]/10 blur-[140px]" />
+        <div className="dot-grid-dark pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
 
         {/* Decorative Floating Card UI Mockup */}
         <div className="relative z-10 my-auto flex flex-col items-center">
-          <div className="w-full max-w-md space-y-3.5 rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl shadow-2xl">
+          <div className="w-full max-w-md space-y-3.5 rounded-3xl border border-white/10 bg-[#212225] p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <span className="size-3 rounded-full bg-[#f06a6a]" />
@@ -114,7 +113,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
 
         {/* Hero Copy */}
         <div className="relative z-10 mt-6">
-          <p className="text-[34px] font-bold leading-tight tracking-tight text-white">
+          <p className="text-[40px] font-bold leading-[1.06] tracking-[-0.04em] text-white">
             Where teams collaborate, deliver, and celebrate.
           </p>
           <p className="mt-3 text-sm text-white/70 max-w-md">

@@ -21,12 +21,12 @@ type SavedView = { _id: string; name: string; userId: string | { _id: string; na
 type BulkResult = { line?: number; row?: number; status: string; key?: string; error?: string; errors?: string[] };
 
 export const ITEM_TRANSITIONS: Record<string, string[]> = {
-  backlog: ["todo", "in_progress", "blocked", "cancelled"],
-  todo: ["backlog", "in_progress", "blocked", "cancelled"],
+  backlog: ["todo", "in_progress", "done", "blocked", "cancelled"],
+  todo: ["backlog", "in_progress", "done", "blocked", "cancelled"],
   in_progress: ["todo", "in_review", "done", "blocked", "cancelled"],
   in_review: ["in_progress", "done", "blocked", "cancelled"],
   blocked: ["backlog", "todo", "in_progress", "cancelled"],
-  done: ["in_progress"],
+  done: ["todo", "in_progress"],
   cancelled: ["backlog"],
   rejected: ["in_progress", "cancelled"],
   submitted_to_client: [],
@@ -240,9 +240,10 @@ export function WorkItemsTab({ project }: { project: Project }) {
       setCompletingItem(item);
       return;
     }
-    api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } })
-      .then(() => reload())
-      .catch(() => {});
+    bulk.run(async () => {
+      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } });
+      reload();
+    });
   };
 
   const handleBlockConfirm = async (payload: BlockerPayload) => {
@@ -286,9 +287,10 @@ export function WorkItemsTab({ project }: { project: Project }) {
       return;
     }
     const nextStatus = isDone ? "todo" : "done";
-    api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } })
-      .then(() => reload())
-      .catch(() => {});
+    bulk.run(async () => {
+      await api(`/work-items/${item._id}`, { method: "PATCH", body: { status: nextStatus } });
+      reload();
+    });
   };
 
   const row = (item: WorkItem) => {
@@ -307,7 +309,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
             <Link href={`/work-items/${item._id}`} className={cn("font-medium text-foreground hover:text-accent transition-colors", isDone && "text-muted line-through")}>
               {item.title}
             </Link>
-            {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 px-2 py-0.5 text-[10px] font-semibold">Client Task</span>}
+            {item.clientId && <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-semibold">Client Task</span>}
             {item.needsReassignment && (
               <Badge tone="red">Needs reassignment</Badge>
             )}
@@ -349,7 +351,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
               key={v}
               className={cn(
                 "cursor-pointer rounded-full px-3.5 py-1 text-xs font-medium transition-all capitalize",
-                view === v ? "bg-[#151617] font-semibold text-white shadow-xs" : "text-muted hover:text-foreground",
+                view === v ? "bg-primary font-semibold text-primary-foreground shadow-xs" : "text-muted hover:text-foreground",
               )}
               onClick={() => setView(v)}
             >
@@ -380,7 +382,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
           <button
             onClick={() => setCreating(true)}
             title="Shortcut: C"
-            className="inline-flex h-8 items-center justify-center rounded-full bg-[#f06a6a] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#e05555] transition-all cursor-pointer"
+            className="inline-flex h-8 items-center justify-center rounded-full bg-[#f06a6a] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[var(--accent-hover)] transition-all cursor-pointer"
           >
             + Add task
           </button>

@@ -1,3 +1,4 @@
+import { unlink } from "node:fs/promises";
 import type { NextFunction, Request, Response } from "express";
 import { z, type ZodType } from "zod";
 
@@ -14,6 +15,8 @@ export function validate(schema: ZodType, source: "body" | "query" | "params" = 
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req[source] ?? {});
     if (!result.success) {
+      const filePath = (req as any).file?.path;
+      if (filePath) unlink(filePath).catch(() => {});
       return res.status(400).json({
         message: "Validation failed",
         errors: result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),

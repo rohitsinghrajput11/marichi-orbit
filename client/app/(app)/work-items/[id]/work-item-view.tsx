@@ -4,7 +4,7 @@ import { Check, ChevronDown, Play, SmilePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, formatDate, formatDateTime, labelize, toDateInput } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, formatDate, formatDateTime, labelize, localToday, toDateInput } from "@/components/ui";
 import { api, download, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -167,7 +167,7 @@ function idOf(value: unknown) {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return localToday();
 }
 
 function usePeople(projectId?: string) {
@@ -498,7 +498,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
 
-        <Sidebar key={item.updatedAt} item={item} people={people} clients={clients.data ?? []} external={external} disabled={archived || action.busy} onSave={save} onBlock={() => setBlocking(true)} />
+        <Sidebar key={item.updatedAt} item={item} people={people} clients={clients.data ?? []} external={external} disabled={archived || action.busy} onSave={save} onBlock={() => setBlocking(true)} onComplete={() => setCompleting(true)} />
       </div>
 
       <BlockedModal
@@ -583,7 +583,7 @@ function EditableTitle({ value, onSave, disabled }: { value: string; onSave: (v:
   );
 }
 
-function Sidebar({ item, people, clients, external, disabled, onSave, onBlock }: { item: Detail; people: Person[]; clients: { _id: string; name: string }[]; external: boolean; disabled: boolean; onSave: (patch: Record<string, unknown>) => void; onBlock: () => void }) {
+function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, onComplete }: { item: Detail; people: Person[]; clients: { _id: string; name: string }[]; external: boolean; disabled: boolean; onSave: (patch: Record<string, unknown>) => void; onBlock: () => void; onComplete: () => void }) {
   const assignee = idOf(item.assigneeId);
   const statuses = WORK_ITEM_STATUSES.includes(item.status) ? WORK_ITEM_STATUSES : [...WORK_ITEM_STATUSES, item.status];
   const assigneeOptions = people.map((p) => ({ value: p._id, label: p.name }));
@@ -607,7 +607,7 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock }:
   return (
     <Card className="h-fit space-y-4 p-4">
       <Field label="Status">
-        <Select value={item.status} disabled={disabled} options={statuses} onChange={(e) => (e.target.value === "blocked" ? onBlock() : onSave({ status: e.target.value }))} />
+        <Select value={item.status} disabled={disabled} options={statuses} onChange={(e) => (e.target.value === "blocked" ? onBlock() : e.target.value === "done" && item.clientId ? onComplete() : onSave({ status: e.target.value }))} />
       </Field>
       <Field label="Priority">
         <Select value={item.priority ?? ""} disabled={disabled} options={PRIORITIES} placeholder="—" onChange={(e) => e.target.value && onSave({ priority: e.target.value })} />
@@ -628,10 +628,10 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock }:
       )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Start date">
-          <Input type="date" disabled={disabled} defaultValue={toDateInput(item.startDate)} onChange={(e) => e.target.value !== toDateInput(item.startDate) && onSave({ startDate: e.target.value || null })} />
+          <Input type="date" disabled={disabled} defaultValue={toDateInput(item.startDate)} onBlur={(e) => e.target.value !== toDateInput(item.startDate) && onSave({ startDate: e.target.value || null })} />
         </Field>
         <Field label="Due date">
-          <Input type="date" disabled={disabled} defaultValue={toDateInput(item.dueDate)} onChange={(e) => e.target.value !== toDateInput(item.dueDate) && onSave({ dueDate: e.target.value || null })} />
+          <Input type="date" disabled={disabled} defaultValue={toDateInput(item.dueDate)} onBlur={(e) => e.target.value !== toDateInput(item.dueDate) && onSave({ dueDate: e.target.value || null })} />
         </Field>
       </div>
       {!external && (

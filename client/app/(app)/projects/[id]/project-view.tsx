@@ -139,7 +139,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
                 <span
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-                    project.type === "product" ? "bg-[#fbe2e7] text-[#901f37]" : "bg-[#e2f1e8] text-[#1b6b3e]"
+                    project.type === "product" ? "bg-accent-soft text-accent-ink" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                   )}
                 >
                   {project.type === "product" ? "Product Track" : "Service Track"}
@@ -187,7 +187,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
                   </span>
                 ))}
                 {members.length > 4 && (
-                  <span className="flex size-7 items-center justify-center rounded-full bg-[#1e1f21] text-[9.5px] font-bold text-white ring-2 ring-surface shadow-xs">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-primary text-[9.5px] font-bold text-primary-foreground ring-2 ring-surface shadow-xs">
                     +{members.length - 4}
                   </span>
                 )}
@@ -200,7 +200,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
                 navigator.clipboard?.writeText(window.location.href);
                 alert("Project URL copied to clipboard!");
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#151617] px-3.5 text-xs font-semibold text-white hover:bg-black transition-all cursor-pointer shadow-xs"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-all cursor-pointer shadow-xs"
             >
               <Share2 className="size-3.5" />
               <span>Share</span>

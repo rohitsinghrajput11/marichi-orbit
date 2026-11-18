@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, Textarea, cn, formatDate, formatDateTime } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, Textarea, cn, formatDate, formatDateTime, localToday } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -24,7 +24,7 @@ function shiftDays(date: string, days: number) {
 }
 
 function today() {
-  return iso(Date.now());
+  return localToday();
 }
 
 function weekLabel(sheet: { weekStart: string; weekEnd: string }) {

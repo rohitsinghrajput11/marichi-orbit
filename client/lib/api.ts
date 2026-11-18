@@ -51,6 +51,8 @@ export function buildUrl(path: string, query?: Options["query"]) {
   return `${BASE}${path}${qs ? `?${qs}` : ""}`;
 }
 
+const PUBLIC_AUTH = /^\/auth\/(login|refresh|client\/|mfa\/|forgot-password|reset-password|accept-invitation|sso\/)/;
+
 async function send(path: string, options: Options, retry: boolean): Promise<Response> {
   const isForm = options.body instanceof FormData;
   const res = await fetch(buildUrl(path, options.query), {
@@ -61,7 +63,7 @@ async function send(path: string, options: Options, retry: boolean): Promise<Res
     credentials: "include",
     body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
   });
-  if (res.status === 401 && retry && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
+  if (res.status === 401 && retry && !PUBLIC_AUTH.test(path)) {
     if (await refreshTokens()) return send(path, options, false);
     const isPublicPage =
       typeof window !== "undefined" &&

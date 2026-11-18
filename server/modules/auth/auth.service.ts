@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from "node:crypto";
 import { generateSecret, generateURI, verifySync } from "otplib";
 import { JWT_SECRET } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
@@ -23,7 +23,9 @@ const ENCRYPTION_KEY = createHash("sha256").update(process.env.MFA_ENCRYPTION_KE
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
-const otpCode = () => String(Math.floor(100000 + Math.random() * 900000));
+const otpCode = () => String(randomInt(100000, 1000000));
+const otpHash = (userId: any, code: string) => hashToken(`${userId.toString()}:${code}`);
+const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString("hex"), 12);
 
 function encrypt(text: string) {
   const iv = randomBytes(12);
@@ -82,7 +84,10 @@ async function createMfaToken(userId: any) {
 
 export async function login(email: string, password: string, ip?: string, userAgent?: string) {
   const user = await User.findOne({ email: email.toLowerCase() }).select("+password");
-  if (!user || !user.password) throw new HttpError(401, "Invalid email or password");
+  if (!user || !user.password) {
+    await bcrypt.compare(password, DUMMY_HASH);
+    throw new HttpError(401, "Invalid email or password");
+  }
 
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     throw new HttpError(423, "Account locked due to failed login attempts. Try again later.");
@@ -90,12 +95,10 @@ export async function login(email: string, password: string, ip?: string, userAg
 
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) {
-    user.failedLoginCount += 1;
-    if (user.failedLoginCount >= MAX_FAILED_LOGINS) {
-      user.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
-      user.failedLoginCount = 0;
+    const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLoginCount: 1 } }, { returnDocument: "after" });
+    if (updated && updated.failedLoginCount >= MAX_FAILED_LOGINS) {
+      await User.updateOne({ _id: user._id }, { lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60 * 1000), failedLoginCount: 0 });
     }
-    await user.save();
     await recordAudit({ orgId: user.orgId, action: "auth.login_failed", entityType: "User", entityId: user._id, ...(ip ? { ip } : {}) });
     throw new HttpError(401, "Invalid email or password");
   }
@@ -106,7 +109,9 @@ export async function login(email: string, password: string, ip?: string, userAg
 
 export async function requestClientOtp(email: string) {
   const normalizedEmail = email.toLowerCase();
-  let user = await User.findOne({ email: normalizedEmail, isExternal: true, status: "active" });
+  const generic = { message: "If the client account exists, a login code has been sent" };
+  let user = await User.findOne({ email: normalizedEmail });
+  if (user && (!user.isExternal || user.status !== "active")) return generic;
   if (!user) {
     let client = await Client.findOne({ email: normalizedEmail, status: "active" }).lean();
     if (!client) {
@@ -122,21 +127,26 @@ export async function requestClientOtp(email: string) {
   }
   if (user) {
     const code = otpCode();
-    await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: hashToken(code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
+    await AuthToken.updateMany({ userId: user._id, purpose: "client_otp", usedAt: null }, { usedAt: new Date() });
+    await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: otpHash(user._id, code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
     const { sendEmail } = await import("../notifications/notification.service.js");
     await sendEmail(user.email, "Your Marichi Orbit login code", `Your one-time login code is ${code}. It expires in 10 minutes.`);
   }
-  return { message: "If the client account exists, a login code has been sent" };
+  return generic;
 }
 
 export async function verifyClientOtp(email: string, code: string, ip?: string, userAgent?: string) {
   const user = await User.findOne({ email: email.toLowerCase(), isExternal: true, status: "active" });
   if (!user) throw new HttpError(401, "Invalid login code");
-  const token = await AuthToken.findOne({ userId: user._id, purpose: "client_otp", tokenHash: hashToken(code), usedAt: null, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
-  if (!token) throw new HttpError(401, "Invalid or expired login code");
+  const token = await AuthToken.findOneAndUpdate(
+    { userId: user._id, purpose: "client_otp", usedAt: null, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } },
+    { $inc: { attempts: 1 } },
+    { sort: { createdAt: -1 }, returnDocument: "after" }
+  );
+  if (!token || token.tokenHash !== otpHash(user._id, code.trim())) throw new HttpError(401, "Invalid or expired login code");
   token.usedAt = new Date();
   await token.save();
-  return createSession(user, ip, userAgent);
+  return completeLogin(user, ip, userAgent, { otp: true });
 }
 
 export async function completeLogin(user: any, ip?: string, userAgent?: string, metadata?: Record<string, unknown>) {
@@ -151,9 +161,12 @@ export async function completeLogin(user: any, ip?: string, userAgent?: string, 
   return createSession(user, ip, userAgent);
 }
 
-async function consumeMfaToken(mfaToken: string) {
-  const record = await AuthToken.findOne({ tokenHash: hashToken(mfaToken), purpose: "mfa_login", usedAt: null });
-  if (!record || record.expiresAt < new Date() || record.attempts >= 5) throw new HttpError(401, "MFA session expired");
+async function consumeMfaToken(mfaToken: string, countAttempt = false) {
+  const filter = { tokenHash: hashToken(mfaToken), purpose: "mfa_login" as const, usedAt: null, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } };
+  const record = countAttempt
+    ? await AuthToken.findOneAndUpdate(filter, { $inc: { attempts: 1 } }, { returnDocument: "after" })
+    : await AuthToken.findOne(filter);
+  if (!record) throw new HttpError(401, "MFA session expired");
   return record;
 }
 
@@ -163,7 +176,7 @@ function checkTotp(secret: string, code: string) {
 }
 
 export async function verifyMfaLogin(mfaToken: string, code: string, ip?: string, userAgent?: string) {
-  const record = await consumeMfaToken(mfaToken);
+  const record = await consumeMfaToken(mfaToken, true);
   const user = await User.findById(record.userId).select("+mfaSecret +mfaRecoveryCodes");
   if (!user || !user.mfaEnabled || !user.mfaSecret) throw new HttpError(401, "MFA not enabled");
 
@@ -177,11 +190,7 @@ export async function verifyMfaLogin(mfaToken: string, code: string, ip?: string
       valid = true;
     }
   }
-  if (!valid) {
-    record.attempts += 1;
-    await record.save();
-    throw new HttpError(401, "Invalid code");
-  }
+  if (!valid) throw new HttpError(401, "Invalid code");
 
   record.usedAt = new Date();
   await record.save();
@@ -189,10 +198,10 @@ export async function verifyMfaLogin(mfaToken: string, code: string, ip?: string
   return createSession(user, ip, userAgent);
 }
 
-async function resolveMfaUser(userId?: string, mfaToken?: string) {
+async function resolveMfaUser(userId?: string, mfaToken?: string, countAttempt = false) {
   if (userId) return User.findById(userId).select("+mfaSecret");
   if (!mfaToken) throw new HttpError(401, "Authentication required");
-  const record = await consumeMfaToken(mfaToken);
+  const record = await consumeMfaToken(mfaToken, countAttempt);
   return User.findById(record.userId).select("+mfaSecret");
 }
 
@@ -207,8 +216,9 @@ export async function setupMfa(userId?: string, mfaToken?: string) {
 }
 
 export async function enableMfa(code: string, userId?: string, mfaToken?: string, ip?: string, userAgent?: string) {
-  const user = await resolveMfaUser(userId, mfaToken);
+  const user = await resolveMfaUser(userId, mfaToken, !userId);
   if (!user || !user.mfaSecret) throw new HttpError(400, "Run MFA setup first");
+  if (user.mfaEnabled) throw new HttpError(409, "MFA is already enabled");
   if (!checkTotp(decrypt(user.mfaSecret), code)) throw new HttpError(400, "Invalid code");
 
   const recoveryCodes = Array.from({ length: 8 }, () => randomBytes(5).toString("hex"));
@@ -296,7 +306,7 @@ export async function resetPassword(token: string, password: string) {
   await recordAudit({ orgId: user.orgId, action: "auth.password_reset", entityType: "User", entityId: user._id });
 }
 
-export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+export async function changePassword(userId: string, currentPassword: string, newPassword: string, keepSessionId?: string) {
   validatePassword(newPassword);
   const user = await User.findById(userId).select("+password");
   if (!user || !user.password || !(await bcrypt.compare(currentPassword, user.password))) {
@@ -304,6 +314,7 @@ export async function changePassword(userId: string, currentPassword: string, ne
   }
   user.password = await bcrypt.hash(newPassword, 12);
   await user.save();
+  await Session.updateMany({ userId: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) }, { revokedAt: new Date() });
   await recordAudit({ orgId: user.orgId, action: "auth.password_changed", entityType: "User", entityId: user._id });
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -10,17 +10,22 @@ export function useApi<T>(path: string | null, query?: Query) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!path);
   const key = path ? `${path}?${JSON.stringify(query ?? {})}` : null;
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
     if (!path) return;
+    const request = ++latest.current;
     setLoading(true);
     try {
-      setData(await api<T>(path, { query }));
+      const result = await api<T>(path, { query });
+      if (request !== latest.current) return;
+      setData(result);
       setError(null);
     } catch (e) {
+      if (request !== latest.current) return;
       setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   }, [key]);
 

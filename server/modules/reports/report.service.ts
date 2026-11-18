@@ -15,7 +15,7 @@ import { authorize, can, fieldAccess, loadVisibleProject, visibleProjects, workI
 import { RoleBinding } from "../roles/role-binding.model.js";
 import { Timesheet } from "../timesheets/timesheet.model.js";
 import { approvalQueue } from "../timesheets/timesheet.service.js";
-import { weekStart } from "../time-logs/time-log.service.js";
+import { teamFilter, weekStart } from "../time-logs/time-log.service.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
 import { listUsers } from "../users/user.service.js";
@@ -204,7 +204,7 @@ export async function projectSummary(user: AuthUser, projectId: string) {
   const project = await loadVisibleProject(user, projectId);
   if (!user.isExternal) await authorize(user, "report.view.project", { project });
   const access = (await workItemFilter(user, project)) ?? { _id: null };
-  const statusCounts = await WorkItem.aggregate([{ $match: { projectId: project._id, archivedAt: null, ...access } }, { $group: { _id: "$status", count: { $sum: 1 } } }]);
+  const statusCounts = await WorkItem.aggregate([{ $match: WorkItem.where({ projectId: project._id, archivedAt: null, ...access }).cast(WorkItem) }, { $group: { _id: "$status", count: { $sum: 1 } } }]);
   const milestones = await Milestone.find({ projectId: project._id }).sort({ dueDate: 1 }).lean();
   const milestoneRows = [];
   for (const m of milestones) {
@@ -440,8 +440,7 @@ export async function exportWorkItems(user: AuthUser, projectId: string, format:
 export async function exportTimeLogs(user: AuthUser, projectId: string, query: any) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "report.export", { project });
-  await authorize(user, "time.view.team", { project });
-  const filter: Record<string, any> = { projectId: project._id };
+  const filter: Record<string, any> = { projectId: project._id, ...(await teamFilter(user, project)) };
   if (query.from || query.to) filter.date = {};
   if (query.from) filter.date.$gte = query.from;
   if (query.to) filter.date.$lte = query.to;

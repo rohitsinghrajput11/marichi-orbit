@@ -224,7 +224,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const handleOpenCreateTask = () => {
     setCreateMenuOpen(false);
-    const targetId = currentProjectId || projectsList[0]?._id;
+    const targetId = currentProjectId;
     if (targetId) {
       api<Project>(`/projects/${targetId}`)
         .then(setQuickProject)
@@ -307,12 +307,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Asana Iconic Dark Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[236px] shrink-0 flex-col bg-[#292829] text-[#f4f5f6] select-none transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 border-r border-[#393638]",
+          "fixed inset-y-0 left-0 z-40 flex w-[244px] shrink-0 flex-col overflow-hidden bg-obsidian text-[#f4f5f6] select-none transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 border-r border-white/[0.06]",
           mobileMenuOpen ? "translate-x-0 shadow-pop" : "-translate-x-full",
         )}
       >
-        {/* Workspace Brand / Header */}
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
+        <div className="hero-glow pointer-events-none absolute -top-32 -left-20 size-[340px] opacity-70" />
+        <div className="dot-grid-dark pointer-events-none absolute inset-x-0 top-0 h-40 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+        <div className="relative flex h-15 shrink-0 items-center justify-between px-4">
           <Link href="/dashboard" className="flex items-center gap-2.5 truncate" title={orgName}>
             {brand?.organization?.logoUrl ? (
               <span
@@ -325,7 +326,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LogoMark className="size-6" />
             )}
             <div className="min-w-0">
-              <span className="block truncate text-[13.5px] font-semibold text-white tracking-tight">{orgName}</span>
+              <span className="block truncate text-[14.5px] font-bold text-white tracking-tight">{orgName}</span>
               <span className="block truncate text-[10.5px] text-white/50">{external && brand?.client ? `${brand.client.name} portal` : "Orbit"}</span>
             </div>
           </Link>
@@ -340,10 +341,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Asana Iconic "+ Create" Pill Button */}
         {internal && (
-          <div className="relative px-3 pt-3.5 pb-1" ref={createMenuRef}>
+          <div className="relative px-3 pt-2 pb-1" ref={createMenuRef}>
             <button
               onClick={() => setCreateMenuOpen(!createMenuOpen)}
-              className="group flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-[13px] font-medium text-[#1e1f21] shadow-xs transition-all hover:bg-white/90 hover:shadow active:scale-[0.99]"
+              className="group flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-[13px] font-semibold text-[#151617] shadow-[0_6px_20px_-6px_rgba(240,106,106,0.45)] transition-all hover:-translate-y-px hover:bg-white/95 active:translate-y-0 active:scale-[0.99]"
             >
               <span className="flex size-4.5 items-center justify-center rounded-full bg-[#f06a6a] text-white">
                 <Plus className="size-3.5 stroke-[2.5]" />
@@ -376,7 +377,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         {/* Navigation List */}
-        <nav className="flex-1 space-y-6 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
+        <nav className="relative flex-1 space-y-6 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
           {/* Primary Asana links */}
           <div className="space-y-0.5">
             {primaryNavItems
@@ -389,10 +390,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "group flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-normal transition-colors",
+                      "group relative flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] font-medium transition-colors",
                       active
-                        ? "bg-white/15 font-medium text-white shadow-xs"
-                        : "text-white/70 hover:bg-white/[0.08] hover:text-white",
+                        ? "bg-white/[0.11] font-semibold text-white"
+                        : "text-white/65 hover:bg-white/[0.06] hover:text-white",
                     )}
                   >
                     <Icon
@@ -413,7 +414,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Asana Projects Section with colored dots */}
           {projectsList.length > 0 && (
             <div>
-              <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-medium text-white/50 uppercase tracking-wider">
+              <div className="flex items-center justify-between px-3 pb-1.5 text-[10.5px] font-bold text-white/40 uppercase tracking-[0.12em]">
                 <span>Projects</span>
                 <Link href="/projects" className="text-white/40 hover:text-white text-[11px] lowercase tracking-normal">
                   view all
@@ -427,8 +428,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={p._id}
                       href={`/projects/${p._id}`}
                       className={cn(
-                        "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors",
-                        active ? "bg-white/15 font-medium text-white shadow-xs" : "text-white/70 hover:bg-white/[0.08] hover:text-white",
+                        "group flex h-8 items-center gap-2.5 rounded-full px-3 text-[12.5px] transition-colors",
+                        active ? "bg-white/[0.11] font-semibold text-white" : "text-white/65 hover:bg-white/[0.06] hover:text-white",
                       )}
                       title={p.name}
                     >
@@ -444,7 +445,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Admin / Organization items */}
           {visibleAdminItems.length > 0 && (
             <div>
-              <div className="px-2.5 pb-1.5 text-[11px] font-medium text-white/50 uppercase tracking-wider">Workspace</div>
+              <div className="px-3 pb-1.5 text-[10.5px] font-bold text-white/40 uppercase tracking-[0.12em]">Workspace</div>
               <div className="space-y-0.5">
                 {visibleAdminItems.map((item) => {
                   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -454,11 +455,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={item.href}
                       href={item.href}
                       className={cn(
-                        "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors",
-                        active ? "bg-white/15 font-medium text-white" : "text-white/60 hover:bg-white/[0.08] hover:text-white",
+                        "group flex h-8 items-center gap-2.5 rounded-full px-3 text-[12.5px] transition-colors",
+                        active ? "bg-white/[0.11] font-semibold text-white" : "text-white/60 hover:bg-white/[0.06] hover:text-white",
                       )}
                     >
-                      <Icon className="size-3.5 shrink-0 text-white/50 group-hover:text-white" strokeWidth={1.8} />
+                      <Icon className={cn("size-3.5 shrink-0", active ? "text-[#f06a6a]" : "text-white/50 group-hover:text-white")} strokeWidth={1.8} />
                       <span className="truncate">{item.label}</span>
                     </Link>
                   );
@@ -469,7 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Sidebar Footer / User Profile */}
-        <div className="shrink-0 border-t border-white/10 p-2.5">
+        <div className="relative shrink-0 border-t border-white/[0.07] p-2.5">
           <UserMenu name={me.user.name} email={me.user.email} roles={roles} onLogout={logout} />
         </div>
       </aside>
@@ -482,7 +483,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         {/* Asana Top Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-md md:px-10">
+        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-border/70 bg-background/80 px-4 backdrop-blur-xl md:px-10">
           <div className="flex items-center gap-3">
             <button
               className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground md:hidden"
@@ -491,7 +492,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu className="size-4.5" />
             </button>
-            <span className="hidden text-xs font-medium text-muted lg:inline">
+            <span className="hidden text-[13px] font-semibold text-foreground lg:inline">
               {pathname === "/dashboard" ? "Home" : pathname.split("/")[1]?.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase())}
             </span>
           </div>
@@ -510,7 +511,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks, projects, files…"
-              className="h-8.5 w-full rounded-full border border-border bg-surface-2/60 pr-10 pl-9 text-xs shadow-none outline-none transition-all placeholder:text-muted/70 hover:bg-surface-2 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-ring"
+              className="h-9.5 w-full rounded-full border border-border bg-surface pr-10 pl-9 text-[13px] shadow-xs outline-none transition-all placeholder:text-muted/70 hover:border-border-strong focus:border-accent focus:ring-4 focus:ring-ring"
             />
             <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted sm:block">
               /

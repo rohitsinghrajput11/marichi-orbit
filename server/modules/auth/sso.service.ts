@@ -87,11 +87,13 @@ function checkClaims(provider: Provider, cfg: NonNullable<ReturnType<typeof conf
   if (provider === "google") {
     if (!cfg.issuers!.includes(claims.iss)) throw new HttpError(401, "ID token issuer mismatch");
     if (claims.email_verified !== true && claims.email_verified !== "true") throw new HttpError(401, "Google email is not verified");
-    return String(claims.email ?? "").toLowerCase();
+    return { email: String(claims.email ?? "").toLowerCase(), verified: true };
   }
   if (!/^https:\/\/login\.microsoftonline\.com\/[^/]+\/v2\.0$/.test(claims.iss)) throw new HttpError(401, "ID token issuer mismatch");
-  if (cfg.tenant !== "common" && cfg.tenant !== "organizations" && claims.tid !== cfg.tenant) throw new HttpError(401, "Microsoft tenant mismatch");
-  return String(claims.email ?? claims.preferred_username ?? "").toLowerCase();
+  const multiTenant = cfg.tenant === "common" || cfg.tenant === "organizations";
+  if (!multiTenant && claims.tid !== cfg.tenant) throw new HttpError(401, "Microsoft tenant mismatch");
+  const verified = !multiTenant || claims.xms_edov === true || claims.xms_edov === "true" || claims.xms_edov === 1;
+  return { email: String(claims.email ?? claims.preferred_username ?? "").toLowerCase(), verified };
 }
 
 export async function handleCallback(provider: string, query: Record<string, any>) {
@@ -123,7 +125,7 @@ export async function handleCallback(provider: string, query: Record<string, any
   if (!response.ok || !tokens.id_token) throw new HttpError(401, "SSO sign-in failed");
 
   const claims = decodeIdToken(tokens.id_token);
-  const email = checkClaims(provider as Provider, cfg, claims, record.data.nonce);
+  const { email, verified } = checkClaims(provider as Provider, cfg, claims, record.data.nonce);
   if (!email) throw new HttpError(401, "Your account did not return an email address");
 
   const user = await User.findOne({ email });
@@ -131,6 +133,9 @@ export async function handleCallback(provider: string, query: Record<string, any
   if (user.status === "suspended" || user.status === "deactivated") throw new HttpError(403, "Account is not active");
   if (user.ssoSubject && (user.ssoProvider !== provider || user.ssoSubject !== String(claims.sub))) {
     throw new HttpError(403, "This account is linked to a different SSO identity");
+  }
+  if (!verified && (user.ssoProvider !== provider || user.ssoSubject !== String(claims.sub))) {
+    throw new HttpError(403, "Microsoft did not confirm this email address is verified. Sign in with your password first or ask your admin to configure a tenant-specific Microsoft sign-in.");
   }
 
   if (!user.ssoSubject || user.status === "invited") {

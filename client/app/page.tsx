@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/components/ui";
 
@@ -382,6 +382,12 @@ export default function HomePage() {
   const [signupEmail, setSignupEmail] = useState<string>("");
   const [carouselIndex, setCarouselIndex] = useState<number>(0);
   const [activeAccordion, setActiveAccordion] = useState<string>("multiplayer");
+  const [year, setYear] = useState<number>();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setYear(new Date().getFullYear()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
 
@@ -1078,7 +1084,7 @@ export default function HomePage() {
               <Link href="/terms" className="hover:text-white transition-colors">
                 Terms &amp; Privacy
               </Link>
-              <span>&copy; {new Date().getFullYear()} Marichi Orbit, Inc. All rights reserved.</span>
+              <span>&copy; {year ?? ""} Marichi Orbit, Inc. All rights reserved.</span>
             </div>
           </div>
         </div>

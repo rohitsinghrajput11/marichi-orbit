@@ -48,7 +48,7 @@ export async function verifyMfa(req: Request, res: Response) {
 }
 
 export async function setupMfa(req: Request, res: Response) {
-  const result = await authService.setupMfa(req.user?.id, req.body.mfaToken);
+  const result = await authService.setupMfa(req.user?.id, req.body?.mfaToken);
   res.json(result);
 }
 
@@ -91,7 +91,7 @@ export async function resetPassword(req: Request, res: Response) {
 }
 
 export async function changePassword(req: Request, res: Response) {
-  await authService.changePassword(req.user!.id, req.body.currentPassword, req.body.newPassword);
+  await authService.changePassword(req.user!.id, req.body.currentPassword, req.body.newPassword, req.user!.sessionId);
   res.json({ message: "Password changed" });
 }
 

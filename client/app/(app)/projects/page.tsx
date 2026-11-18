@@ -136,7 +136,7 @@ export default function ProjectsPage() {
                     {p.name.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-semibold", p.type === "product" ? "bg-[#fbe2e7] text-[#901f37]" : "bg-[#e2f1e8] text-[#1b6b3e]")}>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-semibold", p.type === "product" ? "bg-accent-soft text-accent-ink" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300")}>
                       {p.type}
                     </span>
                     {p.health?.status ? <HealthBadge status={p.health.status} /> : p.status ? <Badge>{p.status}</Badge> : null}

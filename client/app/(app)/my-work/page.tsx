@@ -230,7 +230,7 @@ export default function MyWorkPage() {
                               </span>
                             )}
                             {i.clientId && (
-                              <span className="rounded-full bg-blue-500/10 text-blue-700 px-2.5 py-0.5 text-[10px] font-semibold">
+                              <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 text-[10px] font-semibold">
                                 Client Task
                               </span>
                             )}
