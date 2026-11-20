@@ -93,7 +93,7 @@ export async function validateCustomFields(orgId: string, type: string, values: 
   if (unknown.length) throw new HttpError(400, `Unknown custom fields: ${unknown.join(", ")}`);
 }
 
-function validateTypeDetails(type: string, data: any) {
+export function validateTypeDetails(type: string, data: any) {
   if (type === "service") {
     const d = data.serviceDetails ?? {};
     if (!data.clientId) throw new HttpError(400, "Service projects must be linked to a client");

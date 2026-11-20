@@ -1,8 +1,9 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Sparkles, Upload } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ImportModal } from "@/components/import-modal";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate, formatMoney, labelize, toDateInput } from "@/components/ui";
 import { api, money } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -350,6 +351,7 @@ export default function ClientsPage() {
   const { data, error, loading, reload } = useApi<Client[]>("/clients", { status });
   const [editing, setEditing] = useState<Client | "new" | null>(null);
   const [viewing, setViewing] = useState<Client | null>(null);
+  const [importing, setImporting] = useState(false);
 
   return (
     <div>
@@ -359,6 +361,12 @@ export default function ClientsPage() {
         actions={
           <>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["active", "inactive"]} className="w-36" />
+            {can("client.manage") && (
+              <Button variant="secondary" onClick={() => setImporting(true)}>
+                <Upload className="size-4" />
+                Bulk upload
+              </Button>
+            )}
             {can("client.manage") && <Button variant="accent" onClick={() => setEditing("new")}>+ Onboard client</Button>}
           </>
         }
@@ -419,6 +427,8 @@ export default function ClientsPage() {
           />
         )}
       </Modal>
+
+      <ImportModal kind="clients" open={importing} onClose={() => setImporting(false)} onDone={reload} />
     </div>
   );
 }

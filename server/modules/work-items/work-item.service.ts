@@ -720,7 +720,7 @@ export async function bulkUpdate(user: AuthUser, projectId: string, data: any) {
   return { updated: results.filter((r) => r.status === "updated").length, results };
 }
 
-async function xlsxRows(base64: string) {
+export async function xlsxRows(base64: string) {
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(Buffer.from(base64, "base64") as any);

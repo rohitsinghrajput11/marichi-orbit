@@ -1,9 +1,10 @@
 "use client";
 
-import { Calendar, LayoutGrid, List, Plus } from "lucide-react";
+import { Calendar, LayoutGrid, List, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ImportModal } from "@/components/import-modal";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, cn, formatDate } from "@/components/ui";
 import { CustomFieldInputs, HealthBadge } from "@/components/project/overview-tab";
 import { api, type Paged } from "@/lib/api";
@@ -51,9 +52,10 @@ export default function ProjectsPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const workspaces = useApi<Workspace[]>("/workspaces");
-  const { data, error, loading } = useApi<Paged<Project>>("/projects", { search, type, status, health, workspaceId, page, limit: LIMIT });
+  const { data, error, loading, reload } = useApi<Paged<Project>>("/projects", { search, type, status, health, workspaceId, page, limit: LIMIT });
 
   const filter = (setter: (v: string) => void) => (e: { target: { value: string } }) => {
     setter(e.target.value);
@@ -94,6 +96,12 @@ export default function ProjectsPage() {
                 <List className="size-4" />
               </button>
             </div>
+            {!me?.user.isExternal && (
+              <Button onClick={() => setImporting(true)} variant="secondary">
+                <Upload className="size-4" />
+                <span>Bulk upload</span>
+              </Button>
+            )}
             {!me?.user.isExternal && (
               <Button onClick={() => setCreating(true)} variant="accent">
                 <Plus className="size-4 stroke-[2.5]" />
@@ -204,6 +212,7 @@ export default function ProjectsPage() {
       )}
 
       <NewProjectModal open={creating} onClose={() => setCreating(false)} workspaces={workspaces.data ?? []} />
+      <ImportModal kind="projects" open={importing} onClose={() => setImporting(false)} onDone={reload} />
     </div>
   );
 }

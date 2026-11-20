@@ -78,6 +78,11 @@ async function teamMembersOf(user: AuthUser) {
   return entry.teamMembers;
 }
 
+function clientTaskMatch(binding: any, target: AccessTarget) {
+  const item = target.workItem;
+  return binding.scopeType === "client" && !!item && item.visibility === "shared" && !!item.clientId && id(binding.scopeId) === id(item.clientId);
+}
+
 function bindingApplies(user: AuthUser, binding: any, permission: string, target: AccessTarget) {
   const scopeId = id(binding.scopeId);
   const project = target.project;
@@ -87,7 +92,7 @@ function bindingApplies(user: AuthUser, binding: any, permission: string, target
     case "workspace":
       return scopeId === id(project?.workspaceId) || scopeId === target.workspaceId;
     case "client":
-      return scopeId === id(project?.clientId) || scopeId === target.clientId;
+      return scopeId === id(project?.clientId) || scopeId === target.clientId || clientTaskMatch(binding, target);
     case "project":
       return !!project && scopeId === id(project._id);
     case "work_item":
@@ -151,7 +156,7 @@ async function checkCondition(condition: string, user: AuthUser, grant: Grant, t
     case "same_client": {
       if (!user.clientId) return false;
       if (target.targetUser) return id(target.targetUser.clientId) === user.clientId && target.grantRole?.baseRoleCode === "CL";
-      const clientId = id(project?.clientId) ?? target.clientId;
+      const clientId = id(project?.clientId) ?? target.clientId ?? id(target.workItem?.clientId);
       return clientId === user.clientId;
     }
     case "client_admin":
@@ -191,7 +196,7 @@ export async function matchingGrants(user: AuthUser, permission: string, target:
     const role = binding.roleId;
     if (!bindingApplies(user, binding, permission, target)) continue;
     if (project?.restricted && ["organization", "workspace", "client"].includes(binding.scopeType) && role.baseRoleCode !== "SA") continue;
-    if (project && !role.projectTypes.includes(project.type)) continue;
+    if (project && !role.projectTypes.includes(project.type) && !clientTaskMatch(binding, target)) continue;
 
     for (const granted of role.permissions) {
       if (!codes.includes(granted.code)) continue;
