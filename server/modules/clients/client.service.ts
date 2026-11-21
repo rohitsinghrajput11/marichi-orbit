@@ -70,7 +70,16 @@ export async function getClient(user: AuthUser, clientId: string) {
   return { ...(await present(user, client)), projects: projects.map((p) => ({ _id: p._id, code: p.code, name: p.name, status: p.status })) };
 }
 
-export async function createClient(user: AuthUser, data: any) {
+async function sendWelcome(clientUser: { name: string; email: string }) {
+  const url = process.env.APP_BASE_URL ?? "http://localhost:3000";
+  return sendEmail(
+    clientUser.email,
+    `Welcome to Marichi Orbit - Your Client Portal is Ready`,
+    `Hi ${clientUser.name},\n\nYour client portal workspace has been created!\n\nYou can access your projects, track progress, review deliverables, and collaborate with our team here:\n${url}/login\n\nHow to log in:\n1. Open ${url}/login\n2. Select "Client Portal (OTP)"\n3. Enter your email (${clientUser.email}) to receive your secure 6-digit one-time code\n4. Enter the code to sign in — no password needed!\n\nWelcome aboard!`
+  );
+}
+
+export async function createClient(user: AuthUser, data: any, sendInvite = true) {
   await authorize(user, "client.manage");
   const grants = await matchingGrants(user, "client.manage");
   if (grants.every((g) => g.conditions.includes("billing_fields_only"))) {
@@ -85,18 +94,43 @@ export async function createClient(user: AuthUser, data: any) {
     ? await Role.findOne({ baseRoleCode: "CL", isExternal: true, status: "active", $or: [{ orgId: null }, { orgId: user.orgId }] }).sort({ orgId: -1 }).lean()
     : null;
   if (targetEmail && !clientRole) throw new HttpError(422, "Client role is not configured");
-  const client = await Client.create({ ...data, orgId: user.orgId, createdBy: user.id });
+  const client = await Client.create({ ...data, orgId: user.orgId, createdBy: user.id, invitePending: !!targetEmail && !sendInvite });
   if (targetEmail) {
     const clientUser = await User.create({ orgId: user.orgId, name: targetName, email: targetEmail, status: "active", isExternal: true, clientId: client._id, isClientAdmin: true });
     await RoleBinding.create({ orgId: user.orgId, userId: clientUser._id, roleId: clientRole!._id, roleCode: clientRole!.code, scopeType: "client", scopeId: client._id, grantedBy: user.id });
-    await sendEmail(
-      clientUser.email,
-      `Welcome to Marichi Orbit - Your Client Portal is Ready`,
-      `Hi ${targetName},\n\nYour client portal workspace has been created!\n\nYou can access your projects, track progress, review deliverables, and collaborate with our team here:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n\nHow to log in:\n1. Open ${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n2. Select "Client Portal (OTP)"\n3. Enter your email (${clientUser.email}) to receive your secure 6-digit one-time code\n4. Enter the code to sign in — no password needed!\n\nWelcome aboard!`
-    );
+    if (sendInvite) await sendWelcome(clientUser);
   }
   await recordAudit({ user, action: "client.created", entityType: "Client", entityId: client._id, after: client.toObject() });
   return present(user, client);
+}
+
+export async function sendClientInvite(user: AuthUser, clientId: string) {
+  await authorize(user, "client.manage", { clientId });
+  const client = await Client.findOne({ _id: clientId, orgId: user.orgId });
+  if (!client) throw new HttpError(404, "Client not found");
+  if (client.status !== "active") throw new HttpError(422, "Client is inactive");
+  const users = await User.find({ orgId: user.orgId, clientId: client._id, isExternal: true, isClientAdmin: true, status: "active" }).select("name email").lean();
+  if (users.length === 0) throw new HttpError(422, "This client has no portal login email");
+  for (const u of users) await sendWelcome(u);
+  client.invitePending = false;
+  await client.save();
+  await recordAudit({ user, action: "client.invite_sent", entityType: "Client", entityId: client._id });
+  return { sent: users.length };
+}
+
+export async function sendPendingInvites(user: AuthUser) {
+  await authorize(user, "client.manage");
+  const clients = await Client.find({ orgId: user.orgId, status: "active", invitePending: true }).select("_id").lean();
+  let sent = 0;
+  const failed = [];
+  for (const client of clients) {
+    try {
+      sent += (await sendClientInvite(user, client._id.toString())).sent;
+    } catch (err: any) {
+      failed.push({ clientId: client._id, error: err.message });
+    }
+  }
+  return { clients: clients.length, sent, failed };
 }
 
 export async function updateClient(user: AuthUser, clientId: string, data: any) {

@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDateTime } from "@/components/ui";
+import { ImportModal } from "@/components/import-modal";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -10,7 +11,6 @@ import type { Client, Project, Role, User, Workspace } from "@/lib/types";
 
 type RoleRow = Role & { baseRoleCode?: string };
 type StatusAction = "suspend" | "activate" | "deactivate";
-type BulkResult = { total: number; invited: number; results: { row: number; email: string; status: string; error?: string }[] };
 
 const LIMIT = 25;
 
@@ -123,51 +123,6 @@ function InviteForm({ onDone }: { onDone: () => void }) {
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>
           {busy ? "Sending…" : "Send invitation"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function BulkInviteForm({ onDone }: { onDone: () => void }) {
-  const [csv, setCsv] = useState("email,name,roleCode,scopeType,scopeId,isExternal,clientId,designation,department,expiresAt\n");
-  const [result, setResult] = useState<BulkResult | null>(null);
-  const { busy, error, run } = useAction();
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    run(async () => {
-      const res = await api<BulkResult>("/users/invite/bulk", { body: { csv } });
-      setResult(res);
-      onDone();
-    });
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="CSV" hint="Columns: email, name, roleCode (required); scopeType, scopeId, isExternal (true/false), clientId, designation, department, expiresAt (optional). Max 500 rows.">
-        <Textarea value={csv} onChange={(e) => setCsv(e.target.value)} rows={8} className="font-mono text-xs" required />
-      </Field>
-      <ErrorText error={error} />
-      {result && (
-        <div className="space-y-2">
-          <div className="text-sm">
-            Invited <span className="font-semibold">{result.invited}</span> of {result.total}
-          </div>
-          <Table head={["Row", "Email", "Result"]}>
-            {result.results.map((r) => (
-              <tr key={r.row}>
-                <Td className="tabular-nums">{r.row}</Td>
-                <Td>{r.email || "—"}</Td>
-                <Td>{r.status === "invited" ? <Badge tone="green">Invited</Badge> : <span className="text-xs text-danger">{r.error}</span>}</Td>
-              </tr>
-            ))}
-          </Table>
-        </div>
-      )}
-      <div className="flex justify-end">
-        <Button type="submit" disabled={busy}>
-          {busy ? "Importing…" : "Import"}
         </Button>
       </div>
     </form>
@@ -308,7 +263,7 @@ export default function PeoplePage() {
           can("user.invite") && (
             <>
               <Button variant="secondary" onClick={() => setModal("bulk")}>
-                Bulk invite
+                Bulk upload
               </Button>
               <Button onClick={() => setModal("invite")}>Invite user</Button>
             </>
@@ -458,9 +413,7 @@ export default function PeoplePage() {
           />
         )}
       </Modal>
-      <Modal open={modal === "bulk"} onClose={() => setModal(null)} title="Bulk invite" wide>
-        {modal === "bulk" && <BulkInviteForm onDone={reload} />}
-      </Modal>
+      <ImportModal kind="users" open={modal === "bulk"} onClose={() => setModal(null)} onDone={reload} />
       <Modal open={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing?.name ?? "user"}`}>
         {editing && (
           <EditUserForm

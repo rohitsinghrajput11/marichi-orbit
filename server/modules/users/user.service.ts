@@ -45,7 +45,7 @@ export async function getUser(user: AuthUser, userId: string) {
   return found;
 }
 
-export async function inviteUser(user: AuthUser, data: any) {
+export async function inviteUser(user: AuthUser, data: any, sendInvite = true) {
   const scopeId = data.scopeType === "organization" ? user.orgId : data.scopeId;
   const target = await resolveScope(user.orgId, data.scopeType, scopeId);
   await authorize(user, "user.invite", target);
@@ -88,8 +88,10 @@ export async function inviteUser(user: AuthUser, data: any) {
     throw err;
   }
 
-  const token = await createUserToken(invited._id, "invitation", 72 * 60);
-  await sendEmail(invited.email, "You're invited to Marichi Orbit", `${APP_URL}/accept-invitation?token=${token}`);
+  if (sendInvite) {
+    const token = await createUserToken(invited._id, "invitation", 72 * 60);
+    await sendEmail(invited.email, "You're invited to Marichi Orbit", `${APP_URL}/accept-invitation?token=${token}`);
+  }
   await recordAudit({ user, action: "user.invited", entityType: "User", entityId: invited._id, after: { email: invited.email, role: role.code, scopeType: data.scopeType, scopeId } });
   return invited;
 }

@@ -31,6 +31,7 @@ const clientSchema = new mongoose.Schema(
     billingAddress: { type: String },
     taxId: { type: String },
     status: { type: String, enum: ["active", "inactive"], default: "active" },
+    invitePending: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

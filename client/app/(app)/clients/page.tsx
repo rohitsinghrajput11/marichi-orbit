@@ -1,9 +1,9 @@
 "use client";
 
-import { Sparkles, Upload } from "lucide-react";
+import { Mail, Sparkles, Upload } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { ImportModal } from "@/components/import-modal";
+import { ExportButton, ImportModal } from "@/components/import-modal";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDate, formatMoney, labelize, toDateInput } from "@/components/ui";
 import { api, money } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -331,6 +331,21 @@ function ClientDetail({ id, onEdit, onChanged }: { id: string; onEdit: (c: Clien
       <ErrorText error={action.error} />
       {can("client.manage") && (
         <div className="flex justify-end gap-2">
+          {data.status === "active" && (data.email || data.contacts?.some((x) => x.email)) && (
+            <Button
+              variant="secondary"
+              disabled={action.busy}
+              onClick={() =>
+                action.run(async () => {
+                  await api(`/clients/${id}/send-invite`, { method: "POST" });
+                  await reload();
+                  onChanged();
+                })
+              }
+            >
+              {data.invitePending ? "Send portal invite" : "Resend portal invite"}
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => onEdit(data)}>
             Edit
           </Button>
@@ -352,6 +367,18 @@ export default function ClientsPage() {
   const [editing, setEditing] = useState<Client | "new" | null>(null);
   const [viewing, setViewing] = useState<Client | null>(null);
   const [importing, setImporting] = useState(false);
+  const invites = useAction();
+  const [notice, setNotice] = useState<string | null>(null);
+  const pending = (data ?? []).filter((c) => c.invitePending && c.status === "active").length;
+
+  const sendPending = () => {
+    if (!confirm(`Send the portal welcome email to ${pending} client${pending === 1 ? "" : "s"}?`)) return;
+    invites.run(async () => {
+      const res = await api<{ clients: number; sent: number; failed: unknown[] }>("/clients/send-invites", { method: "POST" });
+      setNotice(`Sent ${res.sent} invite email${res.sent === 1 ? "" : "s"}${res.failed.length ? `, ${res.failed.length} failed` : ""}`);
+      reload();
+    });
+  };
 
   return (
     <div>
@@ -361,6 +388,13 @@ export default function ClientsPage() {
         actions={
           <>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["active", "inactive"]} className="w-36" />
+            {can("client.manage") && pending > 0 && (
+              <Button variant="secondary" disabled={invites.busy} onClick={sendPending}>
+                <Mail className="size-4" />
+                {invites.busy ? "Sending…" : `Send ${pending} pending invite${pending === 1 ? "" : "s"}`}
+              </Button>
+            )}
+            <ExportButton kind="clients" />
             {can("client.manage") && (
               <Button variant="secondary" onClick={() => setImporting(true)}>
                 <Upload className="size-4" />
@@ -371,7 +405,8 @@ export default function ClientsPage() {
           </>
         }
       />
-      <ErrorText error={error} />
+      <ErrorText error={error ?? invites.error} />
+      {notice && <div className="mb-3 rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-xs font-medium">{notice}</div>}
       {loading ? (
         <Spinner />
       ) : (
@@ -386,7 +421,11 @@ export default function ClientsPage() {
                 <Td className="text-muted">{c.email || "—"}</Td>
                 <Td>{primary ? primary.name : "—"}</Td>
                 <Td>
-                  {hasEmail ? (
+                  {hasEmail && c.invitePending ? (
+                    <Badge tone="amber" className="text-[11px]">
+                      Invite not sent
+                    </Badge>
+                  ) : hasEmail ? (
                     <Badge tone="green" className="text-[11px] gap-1">
                       <Sparkles className="size-3" /> Passwordless OTP
                     </Badge>

@@ -4,7 +4,7 @@ import { Calendar, LayoutGrid, List, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ImportModal } from "@/components/import-modal";
+import { ExportButton, ImportModal } from "@/components/import-modal";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, cn, formatDate } from "@/components/ui";
 import { CustomFieldInputs, HealthBadge } from "@/components/project/overview-tab";
 import { api, type Paged } from "@/lib/api";
@@ -96,6 +96,7 @@ export default function ProjectsPage() {
                 <List className="size-4" />
               </button>
             </div>
+            {!me?.user.isExternal && <ExportButton kind="projects" />}
             {!me?.user.isExternal && (
               <Button onClick={() => setImporting(true)} variant="secondary">
                 <Upload className="size-4" />

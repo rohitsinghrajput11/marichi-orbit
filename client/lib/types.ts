@@ -65,6 +65,7 @@ export type Contact = { _id?: string; name: string; email?: string; phone?: stri
 export type Client = {
   _id: string;
   name: string;
+  invitePending?: boolean;
   companyName?: string;
   email?: string;
   billingAddress?: string;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ImportModal } from "@/components/import-modal";
 import { Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -80,6 +81,7 @@ export default function TeamsPage() {
   const [editing, setEditing] = useState<Team | "new" | null>(null);
   const action = useAction();
   const manage = can("org.settings.manage");
+  const [importing, setImporting] = useState(false);
 
   const remove = (team: Team) => {
     if (!confirm(`Delete team ${team.name}?`)) return;
@@ -91,7 +93,18 @@ export default function TeamsPage() {
 
   return (
     <div>
-      <PageHeader title="Teams" description="Groups of people who work together." actions={manage && <Button onClick={() => setEditing("new")}>New team</Button>} />
+      <PageHeader title="Teams" description="Groups of people who work together." actions={
+          manage && (
+            <>
+              {can("user.invite") && (
+                <Button variant="secondary" onClick={() => setImporting(true)}>
+                  Bulk upload
+                </Button>
+              )}
+              <Button onClick={() => setEditing("new")}>New team</Button>
+            </>
+          )
+        } />
       <div className="mb-3">
         <ErrorText error={error ?? action.error} />
       </div>
@@ -148,6 +161,7 @@ export default function TeamsPage() {
           />
         )}
       </Modal>
+      <ImportModal kind="users" open={importing} onClose={() => setImporting(false)} onDone={reload} />
     </div>
   );
 }

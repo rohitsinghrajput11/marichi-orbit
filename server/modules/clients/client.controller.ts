@@ -13,6 +13,14 @@ export async function createClient(req: Request, res: Response) {
   res.status(201).json(await clientService.createClient(req.user!, req.body));
 }
 
+export async function sendClientInvite(req: Request, res: Response) {
+  res.json(await clientService.sendClientInvite(req.user!, String(req.params.clientId)));
+}
+
+export async function sendPendingInvites(req: Request, res: Response) {
+  res.json(await clientService.sendPendingInvites(req.user!));
+}
+
 export async function updateClient(req: Request, res: Response) {
   res.json(await clientService.updateClient(req.user!, String(req.params.clientId), req.body));
 }
