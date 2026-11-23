@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+﻿import type { Request, Response } from "express";
 import * as rateCardService from "./rate-card.service.js";
 
 const rateCardId = (req: Request) => String(req.params.rateCardId);
@@ -21,6 +21,10 @@ export async function updateRateCard(req: Request, res: Response) {
 
 export async function approveRateCard(req: Request, res: Response) {
   res.json(await rateCardService.approveRateCard(req.user!, rateCardId(req)));
+}
+
+export async function discardRateChange(req: Request, res: Response) {
+  res.json(await rateCardService.discardRateChange(req.user!, rateCardId(req)));
 }
 
 export async function retireRateCard(req: Request, res: Response) {

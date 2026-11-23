@@ -10,5 +10,6 @@ router.use(requireAuth);
 
 router.get("/current", controller.getOrganization);
 router.patch("/current", validate(updateOrganizationSchema), controller.updateOrganization);
+router.post("/current/chat-test", controller.testChat);
 
 export default router;

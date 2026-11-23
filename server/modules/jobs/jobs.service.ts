@@ -1,11 +1,14 @@
 import { recordAudit } from "../audit/audit.service.js";
 import { revokeAllSessions } from "../auth/auth.service.js";
+import { weeklyClientReports } from "../client-updates/client-email.service.js";
 import { checkBudgetAlerts } from "../finance/finance.service.js";
+import { runHealthChecks } from "../insights/insight.service.js";
 import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
+import { Timer } from "../time-logs/timer.model.js";
 import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { JobRun } from "./job-run.model.js";
@@ -45,6 +48,36 @@ export async function timesheetReminders() {
     const pendingIds = new Set(pending.map(String));
     const targets = users.filter((u) => pendingIds.has(u._id.toString())).map((u) => u._id);
     await notify({ userIds: targets, orgId: org._id, type: "general", title: "Reminder: submit your weekly timesheet" });
+    reminded += targets.length;
+  }
+  return reminded;
+}
+
+export async function timeReminders(now = new Date()) {
+  let reminded = 0;
+  const longTimers = await Timer.find({ startedAt: { $lt: new Date(now.getTime() - 10 * 60 * 60 * 1000) } }).populate("workItemId", "key title").lean();
+  for (const timer of longTimers as any[]) {
+    const user = await User.findById(timer.userId).select("orgId status").lean();
+    if (!user || user.status !== "active") continue;
+    const hours = Math.floor((now.getTime() - new Date(timer.startedAt).getTime()) / 3600000);
+    await notify({ userIds: [timer.userId], orgId: user.orgId, type: "general", title: `Your timer on ${timer.workItemId?.key ?? "a task"} has been running for ${hours} hours. Stop it so the right time is logged.`, entityType: "WorkItem", entityId: timer.workItemId?._id });
+    reminded += 1;
+  }
+
+  const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+  const weekday = yesterday.getUTCDay() === 0 ? 7 : yesterday.getUTCDay();
+  const label = yesterday.toISOString().slice(0, 10);
+  const orgs = await Organization.find({}).select("workingDays holidays").lean();
+  for (const org of orgs) {
+    if (!(org.workingDays ?? [1, 2, 3, 4, 5]).includes(weekday)) continue;
+    if ((org.holidays ?? []).some((h: any) => h.date && new Date(h.date).toISOString().slice(0, 10) === label)) continue;
+    const busy = await WorkItem.distinct("assigneeId", { orgId: org._id, status: { $in: ["in_progress", "in_review"] }, archivedAt: null });
+    if (busy.length === 0) continue;
+    const users = await User.find({ _id: { $in: busy }, orgId: org._id, status: "active", isExternal: false }).select("_id").lean();
+    const logged = new Set((await TimeLog.distinct("userId", { orgId: org._id, date: { $gte: yesterday, $lt: new Date(yesterday.getTime() + DAY) } })).map(String));
+    const targets = users.filter((u) => !logged.has(u._id.toString())).map((u) => u._id);
+    if (targets.length === 0) continue;
+    await notify({ userIds: targets, orgId: org._id, type: "general", title: `You haven't logged any time for ${label}. Add it from My tasks or Timesheets.`, email: false });
     reminded += targets.length;
   }
   return reminded;
@@ -115,8 +148,11 @@ const DAILY_JOBS: [string, () => Promise<unknown>, ((now: Date) => boolean)?][] 
   ["expiryWarnings", expiryWarnings],
   ["suspendDormantAccounts", suspendDormantAccounts],
   ["budgetChecks", budgetChecks],
+  ["healthChecks", runHealthChecks],
+  ["timeReminders", () => timeReminders()],
   ["dailyDigest", dailyDigest],
   ["timesheetReminders", timesheetReminders, (now) => now.getUTCDay() === 5],
+  ["weeklyClientReports", weeklyClientReports, (now) => now.getUTCDay() === 1],
 ];
 
 export function startJobs() {

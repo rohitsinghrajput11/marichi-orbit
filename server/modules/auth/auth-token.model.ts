@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const authTokenSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-    purpose: { type: String, enum: ["invitation", "password_reset", "mfa_login", "client_otp", "sso_state", "sso_login"], required: true },
+    purpose: { type: String, enum: ["invitation", "password_reset", "mfa_login", "client_otp", "sso_state", "sso_login", "deliverable_review", "feedback"], required: true },
     tokenHash: { type: String, required: true, unique: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date },

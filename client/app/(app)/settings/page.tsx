@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatSettings } from "@/components/settings/chat-settings";
 import { useState } from "react";
 import { QrCode } from "@/components/qr-code";
 import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Spinner, Tabs, Textarea, labelize, toDateInput } from "@/components/ui";
@@ -61,6 +62,7 @@ export default function SettingsPage() {
     { value: "profile", label: "Profile" },
     { value: "security", label: "Security" },
     ...(can("org.settings.view") ? [{ value: "organization", label: "Organization" }] : []),
+    ...(can("org.settings.manage") ? [{ value: "integrations", label: "Integrations" }] : []),
   ];
   return (
     <div>
@@ -69,6 +71,7 @@ export default function SettingsPage() {
       {tab === "profile" && <ProfileTab />}
       {tab === "security" && <SecurityTab />}
       {tab === "organization" && can("org.settings.view") && <OrganizationTab />}
+      {tab === "integrations" && can("org.settings.manage") && <ChatSettings />}
     </div>
   );
 }

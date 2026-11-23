@@ -6,17 +6,18 @@ import { Badge, Button, ErrorText, Modal, cn } from "@/components/ui";
 import { api, download } from "@/lib/api";
 import { useAction } from "@/lib/use-api";
 
-type Kind = "clients" | "projects" | "users";
+type Kind = "clients" | "projects" | "users" | "tasks";
 
 type Result = { row: number; status: string; name?: string; key?: string; errors: string[] };
 
 type Response = { total: number; valid: number; invalid: number; created: number; updated: number; results: Result[] };
 
-const LABEL: Record<Kind, string> = { clients: "clients", projects: "projects", users: "people" };
+const LABEL: Record<Kind, string> = { clients: "clients", projects: "projects", users: "people", tasks: "tasks" };
 
 const HINTS: Record<Kind, string> = {
   clients: "Required: Name. Clients with an Email (or Contact Email) get portal access. Rows with an ID (from Export) update that client.",
   projects: "Required: Name, Type and Workspace. Service projects also need Client, dates, SOW ID, Billing Model and Contract Value. Product projects need Product Line, Release Version and Target Quarter. Rows with an ID (from Export) update that project.",
+  tasks: "Required: Title. Use Export to download the current tasks, edit them in Excel and upload the same file: rows with an ID update that task, rows without one are created. Status changes must follow the normal workflow.",
   users: "Required: Name, Email and Role. Project roles (PM, TL, TM) need a project code in Scope Name. Fill Team to add people to a team; existing people are just added to the team.",
 };
 
@@ -44,20 +45,20 @@ function readFile(file: File) {
   });
 }
 
-export function ExportButton({ kind }: { kind: "clients" | "projects" }) {
+export function ExportButton({ kind, projectId, label = "Export" }: { kind: "clients" | "projects" | "tasks"; projectId?: string; label?: string }) {
   const action = useAction();
   return (
     <>
       {action.error && <span className="max-w-60 truncate text-xs text-danger" title={action.error}>{action.error}</span>}
-      <Button variant="secondary" disabled={action.busy} onClick={() => action.run(() => download(`/imports/export/${kind}`, `${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`))}>
+      <Button variant="secondary" disabled={action.busy} onClick={() => action.run(() => download(`/imports/export/${kind}`, `${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`, projectId ? { projectId } : undefined))}>
         <Download className="size-4" />
-        {action.busy ? "Exporting…" : "Export"}
+        {action.busy ? "Exporting…" : label}
       </Button>
     </>
   );
 }
 
-export function ImportModal({ kind, open, onClose, onDone }: { kind: Kind; open: boolean; onClose: () => void; onDone: () => void }) {
+export function ImportModal({ kind, open, onClose, onDone, projectId }: { kind: Kind; open: boolean; onClose: () => void; onDone: () => void; projectId?: string }) {
   const { busy, error, run } = useAction();
   const template = useAction();
   const [file, setFile] = useState<File | null>(null);
@@ -65,7 +66,7 @@ export function ImportModal({ kind, open, onClose, onDone }: { kind: Kind; open:
   const [imported, setImported] = useState(false);
   const [sendInvites, setSendInvites] = useState(true);
   const label = LABEL[kind];
-  const invites = kind !== "projects";
+  const invites = kind === "clients" || kind === "users";
 
   const reset = () => {
     setResult(null);
@@ -82,7 +83,7 @@ export function ImportModal({ kind, open, onClose, onDone }: { kind: Kind; open:
     if (!file) return;
     run(async () => {
       const content = await readFile(file);
-      const res = await api<Response>(`/imports/${kind}`, { body: { ...content, dryRun, sendInvites } });
+      const res = await api<Response>(`/imports/${kind}`, { body: { ...content, dryRun, sendInvites, ...(projectId ? { projectId } : {}) } });
       setResult(res);
       setImported(!dryRun);
       if (!dryRun && (res.created || res.updated)) onDone();
@@ -102,7 +103,7 @@ export function ImportModal({ kind, open, onClose, onDone }: { kind: Kind; open:
               <FileSpreadsheet className="size-4.5" />
             </div>
             <div className="text-xs text-muted">
-              <div className="font-semibold text-foreground">Step 1 · Download the Excel template{kind !== "users" && " (or use Export to edit existing ones)"}</div>
+              <div className="font-semibold text-foreground">Step 1 · Download the Excel template{kind !== "users" && " (or Export to edit existing ones)"}</div>
               <p className="mt-0.5 max-w-md">{HINTS[kind]}</p>
             </div>
           </div>

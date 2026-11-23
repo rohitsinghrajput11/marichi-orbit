@@ -6,6 +6,7 @@ const timeLogSchema = new mongoose.Schema(
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", required: true },
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project", required: true },
     workItemId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkItem", required: true },
+    invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice" },
     timesheetId: { type: mongoose.Schema.Types.ObjectId, ref: "Timesheet" },
     hours: { type: Number, required: true, min: 0.25, max: 24 },
     billable: { type: Boolean, default: false },

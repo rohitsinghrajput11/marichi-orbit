@@ -1,5 +1,6 @@
 import { Notification } from "./notification.model.js";
 import { User } from "../users/user.model.js";
+import { postToChat } from "./chat.js";
 import { deliverEmail } from "./mailer.js";
 
 const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
@@ -20,7 +21,9 @@ export async function notify(data: {
   entityId?: any;
   projectId?: any;
   skipUserId?: string;
+  email?: boolean;
 }) {
+  await postToChat(data.orgId, data.type, data.title, linkFor(data.entityType, data.entityId, data.projectId)).catch((err) => console.error("Chat notification failed", err));
   const ids = [...new Set(data.userIds.filter(Boolean).map((u) => u.toString()))].filter((u) => u !== data.skipUserId);
   if (ids.length === 0) return;
 
@@ -42,6 +45,7 @@ export async function notify(data: {
   await Promise.all(
     users.map(async (u, i) => {
       // Mails are compulsory for external client users; they cannot be skipped
+      if (data.email === false) return;
       if (!u.isExternal && u.emailNotifications === false) return;
       const emailStatus = await deliverEmail(u.email, data.title, body);
       await Notification.updateOne({ _id: created[i]!._id }, { emailStatus });

@@ -56,6 +56,10 @@ export async function exportTimeLogs(req: Request, res: Response) {
   sendExport(res, "time-logs", await reportService.exportTimeLogs(req.user!, projectId(req), req.validatedQuery));
 }
 
+export async function exportAllTimeLogs(req: Request, res: Response) {
+  sendExport(res, "time-logs", await reportService.exportAllTimeLogs(req.user!, req.validatedQuery));
+}
+
 export async function exportPortfolio(req: Request, res: Response) {
   sendExport(res, "portfolio", await reportService.exportPortfolio(req.user!, req.validatedQuery));
 }

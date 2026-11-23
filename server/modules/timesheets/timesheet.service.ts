@@ -6,23 +6,10 @@ import { notify } from "../notifications/notification.service.js";
 import { Project } from "../projects/project.model.js";
 import { authorize, can, visibleProjects } from "../roles/authorization.service.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
-import { getOrCreateTimesheet } from "../time-logs/time-log.service.js";
+import { getOrCreateTimesheet, refreshStatus } from "../time-logs/time-log.service.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
 import { Timesheet } from "./timesheet.model.js";
-
-async function refreshStatus(timesheetId: any) {
-  const logs = await TimeLog.find({ timesheetId }).select("status").lean();
-  const statuses = logs.map((l) => l.status);
-  let status: string;
-  if (statuses.length === 0 || statuses.every((s) => s === "draft")) status = "draft";
-  else if (statuses.some((s) => s === "rejected")) status = "rejected";
-  else if (statuses.every((s) => s === "approved")) status = "approved";
-  else if (statuses.some((s) => s === "approved")) status = "partially_approved";
-  else status = "submitted";
-  await Timesheet.updateOne({ _id: timesheetId }, { status });
-  return status;
-}
 
 export async function getMyTimesheet(user: AuthUser, date: Date) {
   const timesheet = await getOrCreateTimesheet(user, date);

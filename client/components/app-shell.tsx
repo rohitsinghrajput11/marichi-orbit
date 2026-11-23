@@ -1,32 +1,6 @@
 "use client";
 
-import {
-  Bell,
-  BriefcaseBusiness,
-  Building2,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
-  FolderKanban,
-  Home,
-  LayoutTemplate,
-  LogOut,
-  Menu,
-  Moon,
-  PackageCheck,
-  Plus,
-  ScrollText,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  Users,
-  UsersRound,
-  Wallet,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -294,8 +268,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/templates", label: "Templates", icon: LayoutTemplate, show: (_, int) => int },
     { href: "/people", label: "People", icon: Users, show: (c) => c("user.view") },
     { href: "/teams", label: "Teams", icon: UsersRound, show: (c) => c("user.view") },
+    { href: "/workload", label: "Workload", icon: Gauge, show: (_, int) => int },
     { href: "/reports", label: "Reports", icon: Sparkles, show: (_, int) => int },
     { href: "/finance", label: "Finance", icon: Wallet, show: (c) => c("report.view.financial") || c("rate.view") },
+    { href: "/admin/activity", label: "Activity", icon: Activity, show: (c) => c("org.audit.view") },
     { href: "/audit", label: "Audit log", icon: ScrollText, show: (c) => c("org.audit.view") },
     { href: "/admin/roles", label: "Roles & permissions", icon: ShieldCheck, show: (c) => c("role.view") },
   ];

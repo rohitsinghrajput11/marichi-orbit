@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ExportMenu } from "@/components/export-menu";
-import { Badge, Card, Empty, ErrorText, Field, Input, PageHeader, Select, Spinner, Table, Tabs, Td, cn, formatDate, labelize } from "@/components/ui";
+import { Badge, Card, Empty, ErrorText, Field, PageHeader, Select, Spinner, Table, Tabs, Td, cn, formatDate, labelize } from "@/components/ui";
 import type { Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/use-api";
@@ -30,12 +30,6 @@ type Portfolio = {
   projects: PortfolioRow[];
 };
 
-type WorkloadRow = {
-  userId: string;
-  name: string;
-  capacityHoursPerWeek: number;
-  weeks: { weekStart: string; assignedHours: number; overCapacity: boolean }[];
-};
 
 const healthTone: Record<string, string> = { on_track: "green", at_risk: "amber", off_track: "red" };
 
@@ -53,7 +47,18 @@ export default function ReportsPage() {
         value={tab}
         onChange={setTab}
       />
-      {tab === "portfolio" ? <PortfolioTab /> : tab === "workload" ? <WorkloadTab /> : <ExportsTab />}
+      {tab === "portfolio" ? (
+        <PortfolioTab />
+      ) : tab === "workload" ? (
+        <Card className="p-6">
+          <p className="text-sm">Workload has its own page with weekly capacity, overloaded people and each person&apos;s upcoming tasks.</p>
+          <Link href="/workload" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">
+            Open Workload â†’
+          </Link>
+        </Card>
+      ) : (
+        <ExportsTab />
+      )}
     </div>
   );
 }
@@ -84,6 +89,7 @@ function ExportsTab() {
         <div className="border-b px-4 py-3 font-medium">Personal and organization</div>
         <div className="divide-y">
           <ExportRow title="My work" description="Open items assigned to you across all projects." path="/reports/my-work/export" fileName="my-work" />
+          {internal && <ExportRow title="Time logs (all projects)" description="Your own time plus everyone whose time you can see on your projects. Good for payroll and timesheet checks." path="/reports/time-logs/export" fileName="time-logs" />}
           {can("user.view") && <ExportRow title="People directory" description="Users in your organization. Phone numbers are included only if you can manage users." path="/reports/users/export" fileName="users" />}
         </div>
       </Card>
@@ -91,7 +97,7 @@ function ExportsTab() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <span className="font-medium">Project exports</span>
           <div className="w-72">
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="Select a project" options={(projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }))} />
+            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="Select a project" options={(projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} Â· ${p.name}` }))} />
           </div>
         </div>
         {!project ? (
@@ -278,8 +284,8 @@ function PortfolioTab() {
                 <Td>
                   <Badge tone={healthTone[p.health]}>{p.health}</Badge>
                 </Td>
-                <Td>{p.owner ?? "—"}</Td>
-                <Td>{p.projectManager ?? "—"}</Td>
+                <Td>{p.owner ?? "â€”"}</Td>
+                <Td>{p.projectManager ?? "â€”"}</Td>
                 <Td className="whitespace-nowrap">{formatDate(p.dueDate)}</Td>
                 <Td>
                   <ProgressBar percent={p.progress.percent} />
@@ -298,89 +304,3 @@ function PortfolioTab() {
   );
 }
 
-function WorkloadTab() {
-  const [projectId, setProjectId] = useState("");
-  const [from, setFrom] = useState("");
-  const [weeks, setWeeks] = useState(4);
-  const { data, error, loading } = useApi<WorkloadRow[]>("/reports/workload", { projectId, from, weeks });
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
-  const columns = data?.[0]?.weeks.map((w) => w.weekStart) ?? [];
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-60">
-          <Field label="Project">
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="All active projects" options={(projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }))} />
-          </Field>
-        </div>
-        <div className="w-44">
-          <Field label="From">
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-        </div>
-        <div className="w-28">
-          <Field label="Weeks">
-            <Input type="number" min={1} max={12} value={weeks} onChange={(e) => setWeeks(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
-          </Field>
-        </div>
-        <div className="ml-auto flex items-center gap-3 text-xs text-muted">
-          <span className="flex items-center gap-1">
-            <span className="h-3 w-3 rounded-sm bg-accent/25" /> Within capacity
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-3 w-3 rounded-sm bg-danger/30" /> Over capacity
-          </span>
-        </div>
-      </div>
-      <ErrorText error={friendly(error)} />
-      {loading && !data ? (
-        <Spinner />
-      ) : data && data.length === 0 ? (
-        <Card>
-          <Empty text="No assigned open work with due dates in this window." />
-        </Card>
-      ) : data ? (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b bg-surface-2/60 text-xs text-muted">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Person</th>
-                <th className="px-4 py-2.5 font-medium">Capacity</th>
-                {columns.map((c) => (
-                  <th key={c} className="px-2 py-2.5 text-center font-medium whitespace-nowrap">
-                    {formatDate(c)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.map((row) => (
-                <tr key={row.userId}>
-                  <Td className="font-medium whitespace-nowrap">{row.name}</Td>
-                  <Td className="text-muted tabular-nums whitespace-nowrap">{row.capacityHoursPerWeek}h/wk</Td>
-                  {row.weeks.map((w) => {
-                    const ratio = row.capacityHoursPerWeek ? w.assignedHours / row.capacityHoursPerWeek : 0;
-                    return (
-                      <td key={w.weekStart} className="px-2 py-2">
-                        <div
-                          title={`${w.assignedHours}h of ${row.capacityHoursPerWeek}h`}
-                          className={cn(
-                            "rounded-md px-2 py-1.5 text-center text-xs font-medium tabular-nums",
-                            w.overCapacity ? "bg-danger/25 text-danger" : w.assignedHours === 0 ? "bg-surface-2 text-muted" : ratio > 0.75 ? "bg-accent/30" : ratio > 0.4 ? "bg-accent/20" : "bg-accent/10",
-                          )}
-                        >
-                          {w.assignedHours}h
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-    </div>
-  );
-}

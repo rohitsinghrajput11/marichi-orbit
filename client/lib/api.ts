@@ -51,7 +51,7 @@ export function buildUrl(path: string, query?: Options["query"]) {
   return `${BASE}${path}${qs ? `?${qs}` : ""}`;
 }
 
-const PUBLIC_AUTH = /^\/auth\/(login|refresh|client\/|mfa\/|forgot-password|reset-password|accept-invitation|sso\/)/;
+const PUBLIC_AUTH = /^\/(public\/|auth\/(login|refresh|client\/|mfa\/|forgot-password|reset-password|accept-invitation|sso\/))/;
 
 async function send(path: string, options: Options, retry: boolean): Promise<Response> {
   const isForm = options.body instanceof FormData;
@@ -71,7 +71,9 @@ async function send(path: string, options: Options, retry: boolean): Promise<Res
         window.location.pathname.startsWith("/login") ||
         window.location.pathname.startsWith("/forgot-password") ||
         window.location.pathname.startsWith("/reset-password") ||
-        window.location.pathname.startsWith("/accept-invitation"));
+        window.location.pathname.startsWith("/accept-invitation") ||
+        window.location.pathname.startsWith("/review") ||
+        window.location.pathname.startsWith("/feedback"));
     if (typeof window !== "undefined" && !path.startsWith("/auth/me") && !isPublicPage) {
       window.location.href = "/login";
     }

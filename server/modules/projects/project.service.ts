@@ -17,6 +17,7 @@ import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { Workspace } from "../workspaces/workspace.model.js";
+import { requestFeedback } from "../client-updates/client-email.service.js";
 import { ProjectCounter } from "./project-counter.model.js";
 import { RateCard } from "../rate-cards/rate-card.model.js";
 import { Project } from "./project.model.js";
@@ -269,7 +270,7 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
   const target = { project: lean };
   const before = project.toObject();
 
-  const basic = ["name", "description", "priority", "startDate", "dueDate", "ownerId", "projectManagerId"];
+  const basic = ["name", "description", "priority", "startDate", "dueDate", "ownerId", "projectManagerId", "clientReports"];
   if (basic.some((f) => data[f] !== undefined) || data.status || data.health) await authorize(user, "project.update", target);
 
   for (const userId of [data.ownerId, data.projectManagerId].filter(Boolean)) {
@@ -281,6 +282,7 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
   }
   if (project.startDate && project.dueDate && project.dueDate < project.startDate) throw new HttpError(400, "End date cannot be before start date");
 
+  let completedNow = false;
   if (data.status && data.status !== project.status) {
     if (!TRANSITIONS[project.status]!.includes(data.status)) {
       throw new HttpError(422, `Cannot move project from ${project.status} to ${data.status}`);
@@ -288,6 +290,7 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
     project.status = data.status;
     if (data.status === "completed") {
       project.completedAt = new Date();
+      completedNow = true;
       const cutoff = new Date(Date.now() + 30 * DAY);
       await RoleBinding.updateMany(
         { projectId: project._id, roleCode: "CL", status: "active", $or: [{ expiresAt: null }, { expiresAt: { $gt: cutoff } }] },
@@ -342,6 +345,7 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
   await project.save();
   const action = data.serviceDetails?.budgetHours !== undefined || data.serviceDetails?.budgetAmount !== undefined ? "project.budget_changed" : "project.updated";
   await recordAudit({ user, action, entityType: "Project", entityId: project._id, projectId: project._id, before, after: project.toObject() });
+  if (completedNow) await requestFeedback(project._id);
   return sanitizeProject(user, project.toObject());
 }
 
@@ -436,9 +440,11 @@ export async function cloneProject(user: AuthUser, projectId: string, data: any)
   });
 
   const milestoneMap = new Map<string, any>();
-  for (const milestone of await Milestone.find({ projectId }).lean()) {
-    const { _id: oldId, createdAt: c, updatedAt: u, ...m } = milestone as any;
-    const created = await Milestone.create({ ...m, projectId: clone._id, status: "pending", completedAt: undefined, billingStatus: "not_ready" });
+  const milestones = await Milestone.find({ projectId }).lean();
+  milestones.sort((a, b) => (a.kind === "phase" ? 0 : 1) - (b.kind === "phase" ? 0 : 1));
+  for (const milestone of milestones) {
+    const { _id: oldId, createdAt: c, updatedAt: u, phaseId, ...m } = milestone as any;
+    const created = await Milestone.create({ ...m, phaseId: phaseId ? milestoneMap.get(phaseId.toString()) : undefined, projectId: clone._id, status: "pending", completedAt: undefined, billingStatus: "not_ready" });
     milestoneMap.set(oldId.toString(), created._id);
   }
 

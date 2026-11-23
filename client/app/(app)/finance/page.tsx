@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { InvoicesTab } from "@/components/finance/invoices-tab";
+import { ProfitabilityTab } from "@/components/finance/profitability-tab";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Stat, Table, Tabs, Td, cn, formatDate, formatMoney, localToday, toDateInput } from "@/components/ui";
 import { api, download, money, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -64,14 +66,16 @@ export default function FinancePage() {
     can("report.view.financial") && { value: "utilization", label: "Utilization" },
     can("report.view.financial") && { value: "billable", label: "Billable summary" },
     can("rate.view") && { value: "rates", label: "Rate cards" },
-    can("invoice.export") && { value: "invoice", label: "Invoice export" },
+    can("invoice.export") && { value: "invoices", label: "Invoices" },
+    can("report.view.financial") && { value: "profit", label: "Profitability" },
+    can("invoice.export") && { value: "invoice", label: "Billable hours export" },
   ].filter((t): t is { value: string; label: string } => !!t);
   const [selected, setSelected] = useState("");
   const tab = tabs.some((t) => t.value === selected) ? selected : tabs[0]?.value;
 
   return (
     <div>
-      <PageHeader title="Finance" description="Utilization, billable hours, rate cards and invoice data." />
+      <PageHeader title="Finance" description="Invoices, profitability, utilization, billable hours and rate cards." />
       {tabs.length === 0 ? (
         <Card>
           <Empty text="You don't have access to finance reports. Ask an administrator if you need it." />
@@ -83,6 +87,8 @@ export default function FinancePage() {
           {tab === "billable" && <BillableTab />}
           {tab === "rates" && <RateCardsTab />}
           {tab === "invoice" && <InvoiceTab />}
+          {tab === "invoices" && <InvoicesTab />}
+          {tab === "profit" && <ProfitabilityTab />}
         </>
       )}
     </div>
@@ -258,6 +264,7 @@ function RateCardsTab() {
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{card.name}</span>
                     <Badge tone={card.status === "active" ? "green" : card.status === "pending_approval" ? "amber" : "gray"}>{card.status}</Badge>
+                    {card.pendingChange && <Badge tone="amber">change awaiting approval</Badge>}
                   </div>
                   <div className="mt-0.5 text-xs text-muted">
                     {card.currency} · {card.entries ? projectName(card.projectId) : `${card.entryCount ?? 0} entries (aggregate view)`}
@@ -266,13 +273,18 @@ function RateCardsTab() {
                 {manage && (
                   <div className="flex gap-2">
                     {card.entries && (
-                      <Button size="sm" variant="secondary" onClick={() => setEditing(card)}>
+                      <Button size="sm" variant="secondary" onClick={() => setEditing(card.pendingChange ? { ...card, name: card.pendingChange.name ?? card.name, entries: card.pendingChange.entries } : card)}>
                         Edit
                       </Button>
                     )}
-                    {card.status === "pending_approval" && (
+                    {(card.status === "pending_approval" || card.pendingChange) && (
                       <Button size="sm" disabled={action.busy} onClick={() => act(`/rate-cards/${card._id}/approve`)}>
-                        Approve
+                        {card.pendingChange ? "Approve change" : "Approve"}
+                      </Button>
+                    )}
+                    {card.pendingChange && (
+                      <Button size="sm" variant="ghost" disabled={action.busy} onClick={() => confirm("Discard the pending change?") && act(`/rate-cards/${card._id}/discard-change`)}>
+                        Discard change
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" className="text-danger" disabled={action.busy} onClick={() => confirm(`Retire ${card.name}?`) && act(`/rate-cards/${card._id}/retire`)}>
@@ -304,7 +316,28 @@ function RateCardsTab() {
                     ))}
                   </tbody>
                 </table>
-              ) : (
+              ) : null}
+              {card.entries && card.pendingChange && (
+                <div className="border-t border-amber-500/30 bg-amber-500/5">
+                  <div className="px-4 pt-3 text-xs font-semibold text-foreground">
+                    Proposed change{card.pendingChange.name && card.pendingChange.name !== card.name ? ` (rename to "${card.pendingChange.name}")` : ""} · current rates stay in use until approved
+                  </div>
+                  <table className="w-full text-left">
+                    <tbody className="divide-y">
+                      {card.pendingChange.entries.map((e, i) => (
+                        <tr key={e._id ?? i}>
+                          <Td>{e.userId ? userName(e.userId) : <span>{e.designation}</span>}</Td>
+                          <Td className="tabular-nums">{formatMoney(money(e.billRate), card.currency)}</Td>
+                          <Td className="tabular-nums">{e.costRate === undefined ? <span className="text-muted">Hidden</span> : formatMoney(money(e.costRate), card.currency)}</Td>
+                          <Td>{formatDate(e.effectiveFrom)}</Td>
+                          <Td>{formatDate(e.effectiveTo)}</Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {card.entries ? null : (
                 <div className="grid grid-cols-3 gap-3 p-4">
                   <div>
                     <div className="text-xs text-muted">Average bill rate</div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
 import { ExportMenu } from "@/components/export-menu";
+import { ExportButton, ImportModal } from "@/components/import-modal";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
@@ -108,6 +109,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
   const [changes, setChanges] = useState(NO_CHANGES);
   const [creating, setCreating] = useState(false);
   const [bulkAdding, setBulkAdding] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [savingView, setSavingView] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const bulk = useAction();
@@ -376,6 +378,10 @@ export function WorkItemsTab({ project }: { project: Project }) {
           {view === "list" && (
             <ExportMenu path={`/reports/projects/${project._id}/work-items/export`} fileName={`${project.code}-work-items`} />
           )}
+          <ExportButton kind="tasks" projectId={project._id} label="Excel" />
+          <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setSheetOpen(true)}>
+            Upload sheet
+          </Button>
           <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setBulkAdding(true)}>
             Bulk add
           </Button>
@@ -525,6 +531,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
           }}
         />
       )}
+      <ImportModal kind="tasks" projectId={project._id} open={sheetOpen} onClose={() => setSheetOpen(false)} onDone={() => window.dispatchEvent(new Event(ITEMS_CHANGED))} />
       {bulkAdding && <BulkAddModal project={project} onClose={() => setBulkAdding(false)} onDone={() => window.dispatchEvent(new Event(ITEMS_CHANGED))} />}
       {savingView && (
         <SaveViewModal

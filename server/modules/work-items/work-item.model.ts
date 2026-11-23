@@ -61,6 +61,18 @@ const workItemSchema = new mongoose.Schema(
     convertedToId: { type: mongoose.Schema.Types.ObjectId },
     needsReassignment: { type: Boolean, default: false },
     completedAt: { type: Date },
+    recurrence: {
+      type: new mongoose.Schema(
+        {
+          frequency: { type: String, enum: ["daily", "weekly", "monthly"], required: true },
+          interval: { type: Number, min: 1, max: 12, default: 1 },
+          until: { type: Date },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    recurrenceNextId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkItem" },
     archivedAt: { type: Date },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },

@@ -37,16 +37,24 @@ async function clientAdmins(project: any) {
 export async function createChangeRequest(user: AuthUser, projectId: string, data: any) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "cr.create", { project });
-  const count = await ChangeRequest.countDocuments({ projectId: project._id });
-  const cr = await ChangeRequest.create({
-    number: `CR-${String(count + 1).padStart(3, "0")}`,
-    title: data.title,
-    description: data.description,
-    sourceRequestId: data.sourceRequestId,
-    orgId: user.orgId,
-    projectId: project._id,
-    requestedBy: user.id,
-  });
+  let cr: any;
+  for (let attempt = 0; attempt < 5 && !cr; attempt++) {
+    const numbers = await ChangeRequest.find({ projectId: project._id }).select("number").lean();
+    const next = numbers.reduce((max, c) => Math.max(max, Number(c.number.split("-")[1]) || 0), 0) + 1;
+    try {
+      cr = await ChangeRequest.create({
+        number: `CR-${String(next).padStart(3, "0")}`,
+        title: data.title,
+        description: data.description,
+        sourceRequestId: data.sourceRequestId,
+        orgId: user.orgId,
+        projectId: project._id,
+        requestedBy: user.id,
+      });
+    } catch (err: any) {
+      if (err?.code !== 11000 || attempt === 4) throw err;
+    }
+  }
   await recordAudit({ user, action: "cr.raised", entityType: "ChangeRequest", entityId: cr._id, projectId: project._id });
   await notify({ userIds: [project.projectManagerId], orgId: user.orgId, type: "cr_update", title: `${project.code} ${cr.number} raised: ${cr.title}`, entityType: "ChangeRequest", entityId: cr._id, projectId: project._id, skipUserId: user.id });
   return cr;

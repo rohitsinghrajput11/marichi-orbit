@@ -26,6 +26,7 @@ const notificationSchema = new mongoose.Schema(
         "deliverable_rejected",
         "cr_update",
         "billing_milestone_ready",
+        "health_alert",
         "general",
       ],
       default: "general",

@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Square } from "lucide-react";
+import { Layers, Play, Square } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BlockerModal, type BlockerPayload } from "@/components/project/blocker-modal";
@@ -22,8 +22,7 @@ function elapsed(from: string, now: number) {
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-function TimerBanner({ onStopped }: { onStopped: () => void }) {
-  const { data: timer, reload } = useApi<Timer | null>("/time-logs/timer");
+function TimerBanner({ timer, reload, onStopped }: { timer: Timer | null | undefined; reload: () => Promise<void> | void; onStopped: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState("");
@@ -49,7 +48,7 @@ function TimerBanner({ onStopped }: { onStopped: () => void }) {
   };
 
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 shadow-xs">
+    <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-accent/30 bg-surface/95 px-4 py-3 shadow-card backdrop-blur sm:gap-4">
       <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Tracking time</div>
@@ -91,7 +90,17 @@ export default function MyWorkPage() {
   const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
   const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
   const clients = useApi<{ _id: string; name: string }[]>("/clients");
+  const timer = useApi<Timer | null>("/time-logs/timer");
   const action = useAction();
+
+  const startTimer = (item: WorkItem) =>
+    action.run(async () => {
+      if (timer.data && !confirm(`Stop tracking ${timer.data.workItemId?.key ?? "the current task"} and switch? Stop it first to log its time.`)) return;
+      if (timer.data) await api("/time-logs/timer/stop", { body: {} });
+      await api("/time-logs/timer/start", { body: { workItemId: item._id } });
+      await timer.reload();
+      await reload();
+    });
 
   const setStatus = (id: string, status: string, extra?: Record<string, unknown>) =>
     action.run(async () => {
@@ -145,7 +154,7 @@ export default function MyWorkPage() {
         title="My tasks"
         description={data ? `${items.length} task${items.length === 1 ? "" : "s"} assigned to you${overdue ? ` · ${overdue} overdue` : ""}` : undefined}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label className="flex cursor-pointer select-none items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-surface-2 transition-colors">
               <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} className="rounded" />
               <span>Show completed</span>
@@ -158,7 +167,7 @@ export default function MyWorkPage() {
         }
       />
 
-      <TimerBanner onStopped={reload} />
+      <TimerBanner timer={timer.data} reload={timer.reload} onStopped={reload} />
 
       <div className="space-y-2">
         <ErrorText error={error} />
@@ -194,85 +203,66 @@ export default function MyWorkPage() {
                         <div
                           key={i._id}
                           className={cn(
-                            "group flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60",
+                            "group grid grid-cols-[auto_1fr_auto] items-start gap-x-3 gap-y-2 px-3 py-3 transition-colors hover:bg-surface-2/60 sm:flex sm:flex-nowrap sm:items-center sm:px-4",
                             completed && "bg-surface-2/20",
                             i.overdue && !completed && "bg-danger/[0.03]",
                           )}
                         >
-                          {/* Circular Asana Check Target */}
-                          <TaskCheckbox
-                            checked={completed}
-                            onChange={() => toggleComplete(i)}
-                            disabled={action.busy}
-                          />
+                          <div className="pt-0.5 sm:pt-0">
+                            <TaskCheckbox checked={completed} onChange={() => toggleComplete(i)} disabled={action.busy} />
+                          </div>
 
-                          {/* Task Key */}
-                          <span className="font-mono text-[11px] text-muted shrink-0 w-20">{i.key}</span>
-
-                          {/* Task Title */}
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 sm:flex sm:flex-1 sm:items-center sm:gap-3">
+                            <span className="block font-mono text-[11px] text-muted sm:w-20 sm:shrink-0">{i.key}</span>
                             <Link
                               href={`/work-items/${i._id}`}
                               className={cn(
-                                "block truncate text-[13.5px] font-medium text-foreground transition-colors hover:text-accent",
+                                "block text-[14px] font-medium leading-snug text-foreground transition-colors hover:text-accent sm:truncate sm:text-[13.5px]",
                                 completed && "text-muted line-through",
                               )}
                             >
                               {i.title}
                             </Link>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:mt-0 sm:shrink-0">
+                              {i.project && <span className="max-w-36 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-muted">{i.project}</span>}
+                              {i.clientId && <span className="rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">Client Task</span>}
+                              {i.status === "blocked" && i.blockedReason && <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">Blocked</span>}
+                              {i.priority && <Badge>{i.priority}</Badge>}
+                              <span className={cn("text-xs tabular-nums sm:hidden", i.overdue && !completed ? "font-semibold text-danger" : "text-muted")}>{i.dueDate ? `Due ${formatDate(i.dueDate)}` : ""}</span>
+                            </div>
                           </div>
 
-                          {/* Project Tag & Badges */}
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {i.project && (
-                              <span className="hidden max-w-36 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-muted sm:inline">
-                                {i.project}
-                              </span>
-                            )}
-                            {i.clientId && (
-                              <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 text-[10px] font-semibold">
-                                Client Task
-                              </span>
-                            )}
-                            {i.status === "blocked" && i.blockedReason && (
-                              <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 text-[10px] font-semibold">
-                                Blocked
-                              </span>
-                            )}
+                          {!completed ? (
+                            <Button
+                              size="sm"
+                              variant={timer.data?.workItemId?._id === i._id ? "accent" : "ghost"}
+                              className="size-9 shrink-0 p-0 sm:size-8"
+                              title={timer.data?.workItemId?._id === i._id ? "Timer running" : "Start timer"}
+                              aria-label="Start timer"
+                              disabled={action.busy || timer.data?.workItemId?._id === i._id}
+                              onClick={() => startTimer(i)}
+                            >
+                              <Play className="size-3.5 fill-current" />
+                            </Button>
+                          ) : (
+                            <span />
+                          )}
+
+                          <div className="hidden w-24 shrink-0 text-right text-xs tabular-nums sm:block">
+                            {i.dueDate ? <span className={cn(i.overdue && !completed ? "font-semibold text-danger" : "text-muted")}>{formatDate(i.dueDate)}</span> : <span className="text-muted/60">—</span>}
                           </div>
 
-                          {/* Priority */}
-                          <div className="shrink-0">
-                            {i.priority ? <Badge>{i.priority}</Badge> : <span className="text-muted text-xs">—</span>}
-                          </div>
-
-                          {/* Due Date */}
-                          <div className="w-24 shrink-0 text-right text-xs tabular-nums">
-                            {i.dueDate ? (
-                              <span className={cn(i.overdue && !completed ? "font-semibold text-danger" : "text-muted")}>
-                                {formatDate(i.dueDate)}
-                              </span>
-                            ) : (
-                              <span className="text-muted/60">—</span>
-                            )}
-                          </div>
-
-                          {/* Status Selector Dropdown */}
-                          <div className="shrink-0 w-32">
+                          <div className="col-span-2 col-start-2 sm:w-32 sm:shrink-0">
                             <Select
-                              className="h-7 py-0 text-xs rounded-md"
+                              className="h-9 rounded-lg py-0 text-xs sm:h-7 sm:rounded-md"
                               value={i.status}
                               disabled={action.busy}
                               options={options}
                               onChange={(e) => {
                                 const next = e.target.value;
-                                if (next === "blocked") {
-                                  setBlockingItem(i);
-                                } else if (next === "done" && i.clientId) {
-                                  setCompletingItem(i);
-                                } else {
-                                  setStatus(i._id, next);
-                                }
+                                if (next === "blocked") setBlockingItem(i);
+                                else if (next === "done" && i.clientId) setCompletingItem(i);
+                                else setStatus(i._id, next);
                               }}
                             />
                           </div>

@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { ActivityFeed } from "@/components/project/activity-feed";
+import { ClientUpdatesCard } from "@/components/project/client-updates-card";
+import { useAuth } from "@/lib/auth";
 import { Badge, Card, ErrorText, Field, Input, Select, Spinner, Stat, formatDate, formatDateTime, formatMoney, labelize } from "@/components/ui";
 import { money } from "@/lib/api";
 import { WORK_ITEM_STATUSES, type Client, type CustomFieldDef, type Progress, type Project, type User } from "@/lib/types";
@@ -11,9 +13,35 @@ type Summary = {
   progress: Progress;
   statusBreakdown: Record<string, number>;
   milestones: { _id: string; name: string; kind: string; dueDate?: string; status: string; completion: number }[];
-  health?: { status: string; reason?: string; updatedAt?: string };
+  health?: { status: string; reason?: string; updatedAt?: string; auto?: boolean };
   openRisks?: number;
 };
+
+type HealthCheck = { status: string; reasons: string[]; progress: number; open: number; overdue: number; blocked: number };
+
+function HealthCheckPanel({ projectId, current }: { projectId: string; current?: string }) {
+  const check = useApi<HealthCheck>(`/projects/${projectId}/health-check`);
+  if (!check.data) return null;
+  const differs = check.data.status !== current;
+  return (
+    <div className="mt-3 rounded-xl border border-border bg-surface-2/50 p-3 text-xs">
+      <div className="mb-1 flex items-center gap-2 font-semibold">
+        Automatic check <HealthBadge status={check.data.status} />
+        {differs && current && <span className="font-normal text-muted">(differs from current)</span>}
+      </div>
+      {check.data.reasons.length === 0 ? (
+        <p className="text-muted">No warning signs: deadlines, blocked work and budget look fine.</p>
+      ) : (
+        <ul className="list-disc space-y-0.5 pl-4 text-muted">
+          {check.data.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1.5 text-[11px] text-muted">Runs daily. It updates the health unless someone set it by hand in the last 7 days, and notifies the PM when things get worse.</p>
+    </div>
+  );
+}
 
 export function ProgressBar({ percent, className }: { percent: number; className?: string }) {
   const value = Math.max(0, Math.min(100, percent));
@@ -87,6 +115,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export function OverviewTab({ project }: { project: Project }) {
   const { data, error, loading } = useApi<Summary>(`/reports/projects/${project._id}/summary`);
   const client = useApi<Client>(project.clientId ? `/clients/${project.clientId}` : null);
+  const { me } = useAuth();
 
   if (loading) return <Spinner />;
   if (error) return <ErrorText error={error} />;
@@ -156,7 +185,12 @@ export function OverviewTab({ project }: { project: Project }) {
                 <HealthBadge status={data.health.status} />
               </div>
               <p className={data.health.reason ? "" : "text-muted"}>{data.health.reason || "No reason recorded."}</p>
-              {data.health.updatedAt && <p className="mt-1 text-xs text-muted">Updated {formatDateTime(data.health.updatedAt)}</p>}
+              {data.health.updatedAt && (
+                <p className="mt-1 text-xs text-muted">
+                  {data.health.auto ? "Set by automatic check" : "Updated"} {formatDateTime(data.health.updatedAt)}
+                </p>
+              )}
+              {!me?.user.isExternal && <HealthCheckPanel projectId={project._id} current={data.health.status} />}
             </Card>
           )}
 
@@ -192,6 +226,8 @@ export function OverviewTab({ project }: { project: Project }) {
               ))}
             </div>
           </Card>
+
+          {project.type === "service" && project.clientId && !me?.user.isExternal && <ClientUpdatesCard project={project} />}
 
           {project.description && (
             <Card className="p-4">

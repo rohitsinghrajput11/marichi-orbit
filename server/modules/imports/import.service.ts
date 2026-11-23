@@ -9,19 +9,20 @@ import { createClientSchema, updateClientSchema } from "../clients/client.valida
 import { Project } from "../projects/project.model.js";
 import { createProject, sanitizeProject, updateProject, validateCustomFields, validateTypeDetails } from "../projects/project.service.js";
 import { createProjectSchema, updateProjectSchema } from "../projects/project.validation.js";
-import { authorize, can, loadVisibleProject, matchingGrants, visibleProjects } from "../roles/authorization.service.js";
+import { authorize, can, loadVisibleProject, matchingGrants, visibleProjects, workItemFilter } from "../roles/authorization.service.js";
 import { TIER_SCOPES } from "../roles/roles.data.js";
 import { resolveScope } from "../roles/roles.service.js";
 import { Role } from "../roles/role.model.js";
 import { Team } from "../teams/team.model.js";
 import { inviteUser } from "../users/user.service.js";
 import { User } from "../users/user.model.js";
-import { xlsxRows } from "../work-items/work-item.service.js";
+import { WorkItem } from "../work-items/work-item.model.js";
+import { ALLOWED_PARENTS, TRANSITIONS, createWorkItem, updateWorkItem, xlsxRows } from "../work-items/work-item.service.js";
 import { Workspace } from "../workspaces/workspace.model.js";
 
 const MAX_ROWS = 500;
 
-export type Kind = "clients" | "projects" | "users";
+export type Kind = "clients" | "projects" | "users" | "tasks";
 
 type Column = { header: string; required: string; note: string; example: string };
 
@@ -67,6 +68,23 @@ const COLUMNS: Record<Kind, Column[]> = {
     { header: "Release Cadence", required: "No", note: "Product projects only", example: "" },
     ID_COLUMN,
   ],
+  tasks: [
+    { header: "Title", required: "Yes", note: "Task title", example: "Design the homepage" },
+    { header: "Type", required: "No", note: "task, bug, story, epic, deliverable… Default task. Cannot be changed by upload", example: "task" },
+    { header: "Status", required: "No", note: "New tasks: backlog or todo. Existing: any allowed next status", example: "todo" },
+    { header: "Priority", required: "No", note: "critical, high, medium or low", example: "high" },
+    { header: "Assignee Email", required: "No", note: "Project member's email. Write - to unassign", example: "dev@company.com" },
+    { header: "Start Date", required: "No", note: "YYYY-MM-DD", example: "2026-12-01" },
+    { header: "Due Date", required: "Service", note: "YYYY-MM-DD. Required on service projects", example: "2026-12-10" },
+    { header: "Estimate Hours", required: "No", note: "", example: "8" },
+    { header: "Story Points", required: "No", note: "", example: "3" },
+    { header: "Visibility", required: "No", note: "internal or shared (shared is visible to the client)", example: "internal" },
+    { header: "Labels", required: "No", note: "Comma separated", example: "frontend, ui" },
+    { header: "Parent Key", required: "No", note: "Key of an existing parent item, e.g. PRD-001-4. New rows only", example: "" },
+    { header: "Description", required: "No", note: "", example: "" },
+    { header: "Key", required: "No", note: "Filled in exports for reference. Ignored on upload", example: "" },
+    ID_COLUMN,
+  ],
   users: [
     { header: "Name", required: "Yes", note: "Full name", example: "Rahul Verma" },
     { header: "Email", required: "Yes", note: "Work email. Existing users are only added to the Team", example: "rahul@company.com" },
@@ -80,7 +98,7 @@ const COLUMNS: Record<Kind, Column[]> = {
   ],
 };
 
-const SHEET: Record<Kind, string> = { clients: "Clients", projects: "Projects", users: "Users" };
+const SHEET: Record<Kind, string> = { clients: "Clients", projects: "Projects", users: "Users", tasks: "Tasks" };
 
 const key = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -101,6 +119,12 @@ function clean<T extends Record<string, any>>(obj: T) {
 
 function issues(error: any) {
   return error.issues.map((i: any) => `${i.path.join(".") || "row"}: ${i.message}`);
+}
+
+async function finish(user: AuthUser, kind: string, body: { dryRun: boolean; projectId?: string }, results: { status: string }[]) {
+  const result = summary(body.dryRun, results);
+  if (!body.dryRun) await recordAudit({ user, action: "data.imported", entityType: "Import", projectId: body.projectId, metadata: { kind, rows: result.total, created: result.created, updated: result.updated, failed: result.invalid } });
+  return result;
 }
 
 function summary(dryRun: boolean, results: { status: string }[]) {
@@ -147,8 +171,25 @@ export function template(kind: Kind) {
   return workbook(kind, []);
 }
 
-export async function exportSheet(user: AuthUser, kind: Kind) {
+export async function exportSheet(user: AuthUser, kind: Kind, projectId?: string) {
   if (user.isExternal) throw new HttpError(403, "Not allowed");
+  await recordAudit({ user, action: "data.exported", entityType: "Export", projectId, metadata: { kind: `${kind}_sheet`, format: "xlsx" } });
+  if (kind === "tasks") {
+    if (!projectId) throw new HttpError(400, "projectId is required");
+    const project = await loadVisibleProject(user, projectId);
+    const access = await workItemFilter(user, project);
+    if (access === null) throw new HttpError(404, "Project not found");
+    const items = await WorkItem.find({ projectId: project._id, archivedAt: null, ...access }).sort({ depth: 1, createdAt: 1 }).lean();
+    const users = new Map((await User.find({ _id: { $in: items.map((i) => i.assigneeId).filter(Boolean) } }).select("email").lean()).map((u) => [u._id.toString(), u.email]));
+    const keys = new Map(items.map((i) => [i._id.toString(), i.key]));
+    return workbook(
+      kind,
+      items.map((i) => [
+        i.title, i.type, i.status, i.priority, i.assigneeId ? users.get(i.assigneeId.toString()) : "", day(i.startDate), day(i.dueDate), i.estimateHours, i.storyPoints, i.visibility, (i.labels ?? []).join(", "),
+        i.parentId ? keys.get(i.parentId.toString()) ?? "" : "", i.description, i.key, i._id.toString(),
+      ])
+    );
+  }
   if (kind === "clients") {
     const clients = await listClients(user, {});
     return workbook(
@@ -263,7 +304,7 @@ export async function importClients(user: AuthUser, body: Body) {
       results.push({ row: index + 2, status: "failed", name: row.name, errors: [err.message] });
     }
   }
-  return summary(body.dryRun, results);
+  return finish(user, "clients", body, results);
 }
 
 export async function importProjects(user: AuthUser, body: Body) {
@@ -405,7 +446,7 @@ export async function importProjects(user: AuthUser, body: Body) {
       results.push({ row: index + 2, status: "failed", name: row.name, errors: [err.message] });
     }
   }
-  return summary(body.dryRun, results);
+  return finish(user, "projects", body, results);
 }
 
 export async function importUsers(user: AuthUser, body: Body) {
@@ -508,5 +549,108 @@ export async function importUsers(user: AuthUser, body: Body) {
       results.push({ row: index + 2, status: "failed", name: label, errors: [err.message] });
     }
   }
-  return summary(body.dryRun, results);
+  return finish(user, "users", body, results);
+}
+
+
+export async function importTasks(user: AuthUser, body: Body & { projectId?: string }) {
+  if (!body.projectId) throw new HttpError(400, "projectId is required");
+  const project = await loadVisibleProject(user, body.projectId);
+  await authorize(user, "task.bulk", { project });
+  const rows = await readRows(body);
+  const access = await workItemFilter(user, project);
+  if (access === null) throw new HttpError(404, "Project not found");
+  const existing = await WorkItem.find({ projectId: project._id, archivedAt: null, ...access }).lean();
+  const byId = new Map(existing.map((i) => [i._id.toString(), i]));
+  const byKey = new Map(existing.map((i) => [i.key.toUpperCase(), i]));
+  const people = await User.find({ orgId: user.orgId, status: "active" }).select("email").lean();
+  const userId = (email: string) => people.find((p) => p.email === email.toLowerCase())?._id.toString();
+  const PRIORITIES = ["critical", "high", "medium", "low"];
+  const num = (v?: string) => (v ? Number(v) : undefined);
+  const results = [];
+
+  for (const [index, row] of rows.entries()) {
+    const errors: string[] = [];
+    const current = row.id ? byId.get(row.id) : undefined;
+    if (row.id && !current) errors.push(`Unknown task ID ${row.id} in this project`);
+    const rawType = row.type?.toLowerCase().replace(/[\s-]+/g, "_");
+    const type = rawType === "story" ? "user_story" : rawType === "sub_task" ? "subtask" : rawType;
+    const priority = row.priority?.toLowerCase();
+    const status = row.status?.toLowerCase().replace(/\s+/g, "_");
+    const visibility = row.visibility?.toLowerCase();
+    if (priority && !PRIORITIES.includes(priority)) errors.push(`Priority must be ${PRIORITIES.join(", ")}`);
+    if (visibility && !["internal", "shared"].includes(visibility)) errors.push("Visibility must be internal or shared");
+    for (const [label, value] of [["Start Date", row.startdate], ["Due Date", row.duedate]] as const) if (value && isNaN(Date.parse(value))) errors.push(`${label} is not a valid date`);
+    for (const [label, value] of [["Estimate Hours", row.estimatehours], ["Story Points", row.storypoints]] as const) if (value && (isNaN(Number(value)) || Number(value) < 0)) errors.push(`${label} must be a positive number`);
+    const unassign = row.assigneeemail === "-";
+    const assigneeId = row.assigneeemail && !unassign ? userId(row.assigneeemail) : undefined;
+    if (row.assigneeemail && !unassign && !assigneeId) errors.push(`Unknown user ${row.assigneeemail}`);
+    const labels = row.labels ? row.labels.split(",").map((l) => l.trim()).filter(Boolean) : undefined;
+
+    if (current) {
+      if (type && type !== current.type) errors.push("Type cannot be changed by upload");
+      if (row.parentkey && row.parentkey.toUpperCase() !== (current.parentId ? existing.find((e) => e._id.toString() === current.parentId!.toString())?.key.toUpperCase() : undefined)) errors.push("Parent cannot be changed by upload");
+      const changes: Record<string, any> = {};
+      const set = (field: string, value: any, saved: any) => {
+        if (value !== undefined && value !== "" && String(value) !== String(saved ?? "")) changes[field] = value;
+      };
+      set("title", row.title, current.title);
+      set("description", row.description, current.description);
+      set("priority", priority, current.priority);
+      set("visibility", visibility, current.visibility);
+      set("estimateHours", num(row.estimatehours), current.estimateHours);
+      set("storyPoints", num(row.storypoints), current.storyPoints);
+      if (row.startdate && day(row.startdate) !== day(current.startDate)) changes.startDate = row.startdate;
+      if (row.duedate && day(row.duedate) !== day(current.dueDate)) changes.dueDate = row.duedate;
+      if (unassign && current.assigneeId) changes.assigneeId = null;
+      else if (assigneeId && assigneeId !== current.assigneeId?.toString()) changes.assigneeId = assigneeId;
+      if (labels && labels.join(",") !== (current.labels ?? []).join(",")) changes.labels = labels;
+      if (status && status !== current.status) {
+        if (!TRANSITIONS[current.status]?.includes(status)) errors.push(`Cannot move from ${current.status} to ${status}`);
+        else changes.status = status;
+      }
+      const state = Object.keys(changes).length ? "update" : "unchanged";
+      if (errors.length || body.dryRun || state === "unchanged") {
+        results.push({ row: index + 2, status: errors.length ? "invalid" : state, name: row.title || current.title, key: current.key, errors });
+        continue;
+      }
+      try {
+        await updateWorkItem(user, current._id.toString(), changes);
+        results.push({ row: index + 2, status: "updated", name: row.title || current.title, key: current.key, errors: [] });
+      } catch (err: any) {
+        results.push({ row: index + 2, status: "failed", name: row.title || current.title, key: current.key, errors: [err.message] });
+      }
+      continue;
+    }
+
+    if (row.id) {
+      results.push({ row: index + 2, status: "invalid", name: row.title, errors });
+      continue;
+    }
+    const itemType = type || "task";
+    if (!row.title) errors.push("Title is required");
+    else if (row.title.length > 200) errors.push("Title must be at most 200 characters");
+    if (!ALLOWED_PARENTS[project.type]?.[itemType]) errors.push(`Type ${itemType} is not valid for ${project.type} projects`);
+    if (status && !["backlog", "todo"].includes(status)) errors.push("New tasks start in backlog or todo");
+    if (project.type === "service" && !row.duedate) errors.push("Due Date is required on service projects");
+    const parent = row.parentkey ? byKey.get(row.parentkey.toUpperCase()) : undefined;
+    if (row.parentkey && !parent) errors.push(`Unknown parent ${row.parentkey}`);
+    if (errors.length || body.dryRun) {
+      results.push({ row: index + 2, status: errors.length ? "invalid" : "valid", name: row.title, errors });
+      continue;
+    }
+    try {
+      const item = await createWorkItem(
+        user,
+        project._id.toString(),
+        clean({ title: row.title, type: itemType, description: row.description, priority, status, assigneeId, parentId: parent?._id.toString(), startDate: row.startdate ? new Date(row.startdate) : undefined, dueDate: row.duedate ? new Date(row.duedate) : undefined, estimateHours: num(row.estimatehours), storyPoints: num(row.storypoints), visibility, labels }),
+        true
+      );
+      byKey.set(item.key.toUpperCase(), item.toObject() as any);
+      results.push({ row: index + 2, status: "created", name: row.title, key: item.key, errors: [] });
+    } catch (err: any) {
+      results.push({ row: index + 2, status: "failed", name: row.title, errors: [err.message] });
+    }
+  }
+  return finish(user, "tasks", body, results);
 }

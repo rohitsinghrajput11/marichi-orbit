@@ -17,6 +17,22 @@ export const updateOrganizationSchema = z.object({
   requireAcceptanceCriteriaForDone: z.boolean().optional(),
   orgAdminCanManageRoles: z.boolean().optional(),
   orgAdminCanViewBudgets: z.boolean().optional(),
+  chatNotifications: z
+    .object({
+      slackWebhookUrl: z.string().max(500).nullable().optional(),
+      teamsWebhookUrl: z.string().max(1000).nullable().optional(),
+      events: z.array(z.string().max(40)).max(20).optional(),
+    })
+    .optional(),
+  invoiceDetails: z
+    .object({
+      address: z.string().max(1000).optional(),
+      taxId: z.string().max(60).optional(),
+      bankDetails: z.string().max(2000).optional(),
+      defaultTaxPercent: z.number().min(0).max(100).optional(),
+      paymentTermsDays: z.number().int().min(0).max(365).optional(),
+    })
+    .optional(),
   customFields: z
     .array(
       z.object({

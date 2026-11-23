@@ -1,3 +1,4 @@
+import { requestFeedback } from "../client-updates/client-email.service.js";
 import mongoose from "mongoose";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
@@ -81,10 +82,12 @@ export async function updateMilestone(user: AuthUser, milestoneId: string, data:
     if (data[field] !== undefined) milestone.set(field, data[field]);
   }
   if (data.billingAmount !== undefined) milestone.billingAmount = mongoose.Types.Decimal128.fromString(String(data.billingAmount));
+  const justCompleted = data.status === "completed" && before.status !== "completed";
   if (data.status === "completed" && !milestone.completedAt) milestone.completedAt = new Date();
   if (milestone.status === "completed" && milestone.isBillingMilestone && milestone.billingStatus !== "invoiced") milestone.billingStatus = "ready_for_invoice";
   await milestone.save();
   await recordAudit({ user, action: "milestone.updated", entityType: "Milestone", entityId: milestone._id, projectId: project._id, before, after: milestone.toObject() });
+  if (justCompleted) await requestFeedback(project._id, milestone._id);
   return milestone;
 }
 
@@ -118,6 +121,7 @@ export async function checkMilestoneCompletion(user: AuthUser | null, milestoneI
   if (milestone.isBillingMilestone && milestone.billingStatus !== "invoiced") milestone.billingStatus = "ready_for_invoice";
   await milestone.save();
   await recordAudit({ user, orgId: milestone.orgId, action: "milestone.completed", entityType: "Milestone", entityId: milestone._id, projectId: milestone.projectId });
+  await requestFeedback(milestone.projectId, milestone._id);
 
   if (milestone.isBillingMilestone) {
     const project = await Project.findById(milestone.projectId).lean();

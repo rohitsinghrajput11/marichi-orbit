@@ -118,6 +118,8 @@ export type Project = {
   startDate?: string;
   dueDate?: string;
   restricted?: boolean;
+  clientReports?: boolean;
+  clientReportSentAt?: string;
   wipLimits?: Record<string, number>;
   health?: { status: string; reason?: string; updatedAt?: string };
   productDetails?: { productLine?: string; releaseVersion?: string; targetQuarter?: string; releaseCadence?: string; roadmap?: { title: string; description?: string; quarter?: string; status?: string }[] };
@@ -130,6 +132,7 @@ export type Project = {
 
 export type WorkItem = {
   _id: string;
+  recurrence?: { frequency: "daily" | "weekly" | "monthly"; interval?: number; until?: string } | null;
   key: string;
   title: string;
   description?: string;
@@ -331,6 +334,7 @@ export type RateCard = {
   averageBillRate?: number;
   averageCostRate?: number;
   entryCount?: number;
+  pendingChange?: { name?: string; entries: NonNullable<RateCard["entries"]>; requestedBy?: string; requestedAt?: string };
 };
 
 export type Template = {

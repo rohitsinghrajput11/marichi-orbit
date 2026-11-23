@@ -16,6 +16,21 @@ export function weekStart(date: Date) {
   return new Date(day.getTime() - offset * DAY);
 }
 
+export async function refreshStatus(timesheetId: any) {
+  if (!timesheetId) return null;
+  const logs = await TimeLog.find({ timesheetId }).select("status").lean();
+  const statuses = logs.map((l) => l.status);
+  let status: string;
+  if (statuses.length === 0 || statuses.every((s) => s === "draft")) status = "draft";
+  else if (statuses.some((s) => s === "rejected")) status = "rejected";
+  else if (statuses.some((s) => s === "draft")) status = "draft";
+  else if (statuses.every((s) => s === "approved")) status = "approved";
+  else if (statuses.some((s) => s === "approved")) status = "partially_approved";
+  else status = "submitted";
+  await Timesheet.updateOne({ _id: timesheetId }, { status });
+  return status;
+}
+
 export async function getOrCreateTimesheet(user: AuthUser, date: Date) {
   const start = weekStart(date);
   return Timesheet.findOneAndUpdate(
@@ -51,7 +66,7 @@ export async function createTimeLog(user: AuthUser, data: any) {
     throw new HttpError(422, "The timesheet for this week is submitted or approved and locked");
   }
 
-  return TimeLog.create({
+  const log = await TimeLog.create({
     userId: user.id,
     orgId: user.orgId,
     projectId: project._id,
@@ -62,6 +77,8 @@ export async function createTimeLog(user: AuthUser, data: any) {
     billable: project.type === "service" ? data.billable ?? workItem.billable ?? false : false,
     description: data.description,
   });
+  await refreshStatus(timesheet!._id);
+  return log;
 }
 
 async function loadOwnEditable(user: AuthUser, timeLogId: string) {
@@ -80,6 +97,7 @@ export async function updateTimeLog(user: AuthUser, timeLogId: string, data: any
   assertDate(date);
   await assertDailyLimit(user.id, date, data.hours ?? log.hours, timeLogId);
 
+  const previousTimesheet = log.timesheetId;
   if (data.date) {
     const timesheet = await getOrCreateTimesheet(user, date);
     if (!["draft", "rejected"].includes(timesheet!.status)) throw new HttpError(422, "The target week is locked");
@@ -92,12 +110,15 @@ export async function updateTimeLog(user: AuthUser, timeLogId: string, data: any
   log.status = "draft";
   log.rejectionReason = undefined as any;
   await log.save();
+  await refreshStatus(log.timesheetId);
+  if (previousTimesheet?.toString() !== log.timesheetId?.toString()) await refreshStatus(previousTimesheet);
   return log;
 }
 
 export async function deleteTimeLog(user: AuthUser, timeLogId: string) {
   const log = await loadOwnEditable(user, timeLogId);
   await log.deleteOne();
+  await refreshStatus(log.timesheetId);
 }
 
 export async function listMyTimeLogs(user: AuthUser, query: any) {

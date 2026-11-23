@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
@@ -22,7 +23,7 @@ import { RoleBinding } from "../roles/role-binding.model.js";
 import { Client } from "../clients/client.model.js";
 import { sendEmail } from "../notifications/notification.service.js";
 
-const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
+export const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
   product: {
     epic: [null],
     user_story: [null, "epic"],
@@ -40,7 +41,7 @@ const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> = {
   },
 };
 
-const TRANSITIONS: Record<string, string[]> = {
+export const TRANSITIONS: Record<string, string[]> = {
   backlog: ["todo", "in_progress", "done", "blocked", "cancelled"],
   todo: ["backlog", "in_progress", "done", "blocked", "cancelled"],
   in_progress: ["todo", "in_review", "done", "blocked", "cancelled"],
@@ -56,6 +57,7 @@ const TRANSITIONS: Record<string, string[]> = {
 const OPEN = { $nin: ["done", "cancelled", "accepted"] };
 const TRACKED_FIELDS = [
   "title",
+  "recurrence",
   "description",
   "status",
   "priority",
@@ -346,6 +348,7 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   }
   if (item.status === "done" && workItem.status !== "done") {
     await notifyClientMembersOfCompletion(user, item, project);
+    await createNextOccurrence(user, item, project);
   }
   if (item.status === "blocked" && workItem.status !== "blocked") {
     if (item.blockedByUserId) {
@@ -368,12 +371,68 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
       if (blockedUser?.email?.toLowerCase() === emailTo) emailTo = undefined;
     }
     if (emailTo) {
-      const subject = `Action Required: Blocker on ${item.key} · ${item.title}`;
+      const subject = `Action Required: Blocker on ${item.key} Â· ${item.title}`;
       const body = `Hi ${recipientName},\n\nYou have been listed as the person who can help unblock task "${item.title}" (${item.key}) in project "${project.name}".\n\nBlocker Reason:\n"${item.blockedReason || "No details provided"}"\n\nFlagged by: ${user.name || user.email}\n\nPlease review and help unblock this task:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/work-items/${item._id}\n\nThank you!`;
       await sendEmail(emailTo, subject, body);
     }
   }
   return item;
+}
+
+function shiftDate(date: Date, recurrence: { frequency: string; interval?: number | null }) {
+  const next = new Date(date);
+  const step = recurrence.interval ?? 1;
+  if (recurrence.frequency === "daily") next.setUTCDate(next.getUTCDate() + step);
+  else if (recurrence.frequency === "weekly") next.setUTCDate(next.getUTCDate() + 7 * step);
+  else next.setUTCMonth(next.getUTCMonth() + step);
+  return next;
+}
+
+export async function createNextOccurrence(user: AuthUser, item: any, project: any) {
+  if (!item.recurrence?.frequency || item.recurrenceNextId) return null;
+  const today = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
+  let due = item.dueDate ? shiftDate(item.dueDate, item.recurrence) : shiftDate(today, item.recurrence);
+  let guard = 0;
+  while (due < today && guard++ < 400) due = shiftDate(due, item.recurrence);
+  if (item.recurrence.until && due > item.recurrence.until) return null;
+  const start = item.startDate && item.dueDate ? new Date(due.getTime() - (item.dueDate.getTime() - item.startDate.getTime())) : undefined;
+  const claimed = await WorkItem.findOneAndUpdate({ _id: item._id, recurrenceNextId: null }, { recurrenceNextId: new Types.ObjectId() }, { returnDocument: "after" });
+  if (!claimed) return null;
+  const next: any = await WorkItem.create({
+    _id: claimed.recurrenceNextId!,
+    key: await nextKey(project._id),
+    title: item.title,
+    description: item.description,
+    type: item.type,
+    status: "todo",
+    priority: item.priority,
+    orgId: item.orgId,
+    projectId: item.projectId,
+    clientId: item.clientId,
+    parentId: item.parentId,
+    ancestorIds: item.ancestorIds,
+    depth: item.depth,
+    assigneeId: item.assigneeId,
+    estimateHours: item.estimateHours,
+    storyPoints: item.storyPoints,
+    visibility: item.visibility,
+    milestoneId: item.milestoneId,
+    labels: item.labels,
+    billable: item.billable,
+    acceptanceCriteria: (item.acceptanceCriteria ?? []).map((c: any) => ({ text: c.text, done: false })),
+    checklist: (item.checklist ?? []).map((c: any) => ({ text: c.text, done: false })),
+    recurrence: item.recurrence,
+    startDate: start,
+    dueDate: due,
+    reporterId: user.id,
+    watcherIds: item.watcherIds,
+    createdBy: user.id,
+  });
+  await writeHistory(user, next, [{ field: "recurrence", oldValue: null, newValue: `Repeats ${item.recurrence.frequency}; created after ${item.key} was completed` }], "created");
+  if (next.assigneeId) {
+    await notify({ userIds: [next.assigneeId], orgId: user.orgId, type: "task_assigned", title: `Next ${item.recurrence.frequency} task: ${next.key} ${next.title} (due ${due.toISOString().slice(0, 10)})`, entityType: "WorkItem", entityId: next._id, projectId: project._id, skipUserId: user.id });
+  }
+  return next;
 }
 
 async function notifyClientMembersOfCompletion(user: AuthUser, item: any, project: any) {
@@ -431,7 +490,7 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
   }
 
   const noteInfo = item.clientDeliverableNote ? `\nDeliverable Note from Team:\n"${item.clientDeliverableNote}"\n` : "";
-  const subject = `Task Completed: ${item.key} · ${item.title}`;
+  const subject = `Task Completed: ${item.key} Â· ${item.title}`;
   const body = `Hi,\n\nThe task "${item.title}" (${item.key}) in project "${project.name}" has been completed by ${user.name || "the team"}.\n${noteInfo}${attachmentInfo}\nYou can log in to your client portal to review this item and download deliverables:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n\nThank you!`;
 
   for (const email of emails) {

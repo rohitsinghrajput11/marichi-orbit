@@ -60,6 +60,7 @@ export const updateProjectSchema = z.object({
   dueDate: z.coerce.date().optional(),
   health: z.object({ status: z.enum(["on_track", "at_risk", "off_track"]), reason: z.string().max(1000).optional() }).optional(),
   restricted: z.boolean().optional(),
+  clientReports: z.boolean().optional(),
   customFields: z.record(z.string(), z.any()).optional(),
   wipLimits: z.partialRecord(z.enum(["backlog", "todo", "in_progress", "in_review", "blocked", "done"]), z.number().int().min(0).max(1000)).optional(),
   serviceDetails: serviceDetails.optional(),

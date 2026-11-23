@@ -36,6 +36,18 @@ const organizationSchema = new mongoose.Schema(
     requireSubtasksDoneForDone: { type: Boolean, default: true },
     requireAcceptanceCriteriaForDone: { type: Boolean, default: true },
     customFields: [customFieldSchema],
+    chatNotifications: {
+      slackWebhookUrl: { type: String },
+      teamsWebhookUrl: { type: String },
+      events: { type: [String], default: ["work_item_completed", "deliverable_accepted", "deliverable_rejected", "budget_threshold", "health_alert"] },
+    },
+    invoiceDetails: {
+      address: { type: String },
+      taxId: { type: String },
+      bankDetails: { type: String },
+      defaultTaxPercent: { type: Number, default: 18 },
+      paymentTermsDays: { type: Number, default: 15 },
+    },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

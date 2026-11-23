@@ -450,6 +450,24 @@ export async function exportTimeLogs(user: AuthUser, projectId: string, query: a
   return buildExport(query.format, `${project.code} time logs`, ["date", "user", "workItem", "hours", "billable", "status", "description"], rows);
 }
 
+export async function exportAllTimeLogs(user: AuthUser, query: any) {
+  if (user.isExternal) throw new HttpError(403, "Not allowed");
+  const projects = await visibleProjects(user);
+  const scopes: Record<string, any>[] = [{ userId: user.id }];
+  for (const project of projects) {
+    if (!(await can(user, "report.export", { project })) || !(await can(user, "time.view.team", { project }))) continue;
+    scopes.push({ projectId: project._id, ...(await teamFilter(user, project)) });
+  }
+  const filter: Record<string, any> = { orgId: user.orgId, $or: scopes };
+  if (query.from || query.to) filter.date = {};
+  if (query.from) filter.date.$gte = query.from;
+  if (query.to) filter.date.$lte = query.to;
+  const logs = await TimeLog.find(filter).populate("userId", "name email").populate("workItemId", "key title").populate("projectId", "code name").sort({ date: 1 }).limit(50000).lean();
+  const rows = logs.map((l: any) => [day(l.date), l.userId?.name, l.userId?.email, l.projectId?.code, l.projectId?.name, l.workItemId?.key, l.workItemId?.title, l.hours, l.billable, l.status, l.description]);
+  await auditExport(user, "time_logs_all", rows.length, query.format);
+  return buildExport(query.format, "Time logs", ["date", "person", "email", "projectCode", "project", "workItem", "task", "hours", "billable", "status", "description"], rows);
+}
+
 export async function exportPortfolio(user: AuthUser, query: any) {
   const data = await portfolio(user, query);
   await authorize(user, "report.export");

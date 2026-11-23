@@ -2,6 +2,8 @@ import { z } from "zod";
 import { objectId, pageQuery } from "../../middleware/validate.middleware.js";
 import { WORK_ITEM_STATUSES, WORK_ITEM_TYPES } from "./work-item.model.js";
 
+const recurrence = z.object({ frequency: z.enum(["daily", "weekly", "monthly"]), interval: z.number().int().min(1).max(12).default(1), until: z.coerce.date().optional() });
+
 const checklist = z.array(z.union([z.string().min(1).max(500), z.object({ text: z.string().min(1).max(500), done: z.boolean() })])).max(100);
 
 export const createWorkItemSchema = z.object({
@@ -24,6 +26,7 @@ export const createWorkItemSchema = z.object({
   releaseId: objectId.optional(),
   milestoneId: objectId.optional(),
   labels: z.array(z.string().max(50)).max(20).optional(),
+  recurrence: recurrence.nullable().optional(),
   billable: z.boolean().optional(),
   severity: z.enum(["critical", "major", "minor", "trivial"]).optional(),
   stepsToReproduce: z.string().max(10000).optional(),
@@ -55,6 +58,7 @@ export const updateWorkItemSchema = z.object({
   releaseId: objectId.nullable().optional(),
   milestoneId: objectId.nullable().optional(),
   labels: z.array(z.string().max(50)).max(20).optional(),
+  recurrence: recurrence.nullable().optional(),
   billable: z.boolean().optional(),
   severity: z.enum(["critical", "major", "minor", "trivial"]).optional(),
   blockedReason: z.string().max(1000).optional(),

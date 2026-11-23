@@ -634,6 +634,33 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, o
           <Input type="date" disabled={disabled} defaultValue={toDateInput(item.dueDate)} onBlur={(e) => e.target.value !== toDateInput(item.dueDate) && onSave({ dueDate: e.target.value || null })} />
         </Field>
       </div>
+      {!external && item.type !== "deliverable" && item.type !== "client_request" && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Repeat" hint={item.recurrence ? "Next one is created when this is done" : undefined}>
+            <Select
+              value={item.recurrence?.frequency ?? ""}
+              disabled={disabled}
+              placeholder="Does not repeat"
+              options={[
+                { value: "daily", label: "Daily" },
+                { value: "weekly", label: "Weekly" },
+                { value: "monthly", label: "Monthly" },
+              ]}
+              onChange={(e) => onSave({ recurrence: e.target.value ? { frequency: e.target.value, interval: item.recurrence?.interval ?? 1 } : null })}
+            />
+          </Field>
+          {item.recurrence && (
+            <Field label="Every">
+              <Select
+                value={String(item.recurrence.interval ?? 1)}
+                disabled={disabled}
+                options={[1, 2, 3, 4, 6].map((n) => ({ value: String(n), label: `${n} ${item.recurrence!.frequency === "daily" ? "day" : item.recurrence!.frequency === "weekly" ? "week" : "month"}${n === 1 ? "" : "s"}` }))}
+                onChange={(e) => onSave({ recurrence: { ...item.recurrence, interval: Number(e.target.value) } })}
+              />
+            </Field>
+          )}
+        </div>
+      )}
       {!external && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Estimate (h)">

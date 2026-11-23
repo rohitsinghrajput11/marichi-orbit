@@ -1,4 +1,4 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { requireAuth } from "../../middleware/auth.middleware.js";
 import { validate } from "../../middleware/validate.middleware.js";
 import * as controller from "./rate-card.controller.js";
@@ -13,6 +13,7 @@ router.post("/", validate(schema.createRateCardSchema), controller.createRateCar
 router.get("/:rateCardId", controller.getRateCard);
 router.patch("/:rateCardId", validate(schema.updateRateCardSchema), controller.updateRateCard);
 router.post("/:rateCardId/approve", controller.approveRateCard);
+router.post("/:rateCardId/discard-change", controller.discardRateChange);
 router.post("/:rateCardId/retire", controller.retireRateCard);
 
 export default router;

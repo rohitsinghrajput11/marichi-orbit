@@ -46,6 +46,7 @@ router.get("/reports/branding", requireAuth, controller.branding);
 router.get("/reports/dashboard", requireAuth, controller.dashboard);
 router.get("/reports/portfolio", requireAuth, validate(portfolioSchema, "query"), controller.portfolio);
 router.get("/reports/portfolio/export", requireAuth, validate(portfolioSchema.extend(formatQuery.shape), "query"), controller.exportPortfolio);
+router.get("/reports/time-logs/export", requireAuth, validate(rangeSchema.extend(formatQuery.shape), "query"), controller.exportAllTimeLogs);
 router.get("/reports/my-work/export", requireAuth, validate(formatQuery, "query"), controller.exportMyWork);
 router.get("/reports/users/export", requireAuth, validate(listUsersSchema.omit({ page: true, limit: true }).extend(formatQuery.shape), "query"), controller.exportUsers);
 router.get("/reports/invoice-export", requireAuth, validate(invoiceExportSchema, "query"), controller.exportInvoice);

@@ -24,9 +24,11 @@ function toHtml(subject: string, body: string) {
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222"><h2 style="color:#e8453c">${escapeHtml(subject)}</h2><p>${html}</p><p style="color:#888;font-size:12px">Marichi Orbit</p></div>`;
 }
 
-export async function deliverEmail(to: string, subject: string, body = "") {
+export type Attachment = { filename: string; content: Buffer; contentType?: string };
+
+export async function deliverEmail(to: string, subject: string, body = "", attachments?: Attachment[]) {
   if (emailDriver() === "log") {
-    if (process.env.NODE_ENV !== "test") console.log(`[email:dev] to=${to} subject="${subject}"\n${body}`);
+    if (process.env.NODE_ENV !== "test") console.log(`[email:dev] to=${to} subject="${subject}"${attachments?.length ? ` attachments=${attachments.map((a) => a.filename).join(",")}` : ""}\n${body}`);
     return "logged" as const;
   }
   try {
@@ -36,6 +38,7 @@ export async function deliverEmail(to: string, subject: string, body = "") {
       subject,
       text: body,
       html: toHtml(subject, body),
+      attachments,
     });
     return "sent" as const;
   } catch (err) {

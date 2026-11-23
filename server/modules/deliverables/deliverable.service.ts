@@ -2,6 +2,7 @@ import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { Attachment } from "../attachments/attachment.model.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { sendReviewLinks } from "../client-updates/client-email.service.js";
 import { checkMilestoneCompletion } from "../milestones/milestone.service.js";
 import { notify } from "../notifications/notification.service.js";
 import { authorize, visibleProjects } from "../roles/authorization.service.js";
@@ -63,7 +64,9 @@ export async function submitDeliverable(user: AuthUser, deliverableId: string, d
     entityType: "WorkItem",
     entityId: deliverable._id,
     projectId: project._id,
+    email: false,
   });
+  await sendReviewLinks(project, deliverable, data.note);
   await recordAudit({ user, action: "deliverable.submitted", entityType: "WorkItem", entityId: deliverable._id, projectId: project._id, metadata: { reviewId: review._id } });
   return review;
 }
