@@ -9,11 +9,10 @@ const linkLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.
 
 export const publicRoutes = Router();
 
-publicRoutes.use(linkLimiter);
-publicRoutes.get("/review/:token", controller.getReviewLink);
-publicRoutes.post("/review/:token", validate(schema.decisionSchema), controller.decideByLink);
-publicRoutes.get("/feedback/:token", controller.getFeedbackLink);
-publicRoutes.post("/feedback/:token", validate(schema.feedbackSchema), controller.submitFeedback);
+publicRoutes.get("/review/:token", linkLimiter, controller.getReviewLink);
+publicRoutes.post("/review/:token", linkLimiter, validate(schema.decisionSchema), controller.decideByLink);
+publicRoutes.get("/feedback/:token", linkLimiter, controller.getFeedbackLink);
+publicRoutes.post("/feedback/:token", linkLimiter, validate(schema.feedbackSchema), controller.submitFeedback);
 
 const router = Router();
 

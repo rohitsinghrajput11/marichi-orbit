@@ -16,6 +16,7 @@ const attachmentSchema = new mongoose.Schema(
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project", required: true },
     workItemId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkItem" },
     deletedAt: { type: Date },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

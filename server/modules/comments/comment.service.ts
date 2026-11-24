@@ -58,9 +58,10 @@ export async function createComment(user: AuthUser, workItemId: string, data: an
   });
 
   await WorkItem.updateOne({ _id: workItem._id }, { $addToSet: { watcherIds: user.id } });
-  await notify({ userIds: mentionIds, orgId: user.orgId, type: "mentioned", title: `${user.name} mentioned you on ${workItem.key}`, entityType: "WorkItem", entityId: workItem._id, projectId: project._id, skipUserId: user.id });
+  const snippet = `${user.name}: ${data.content.length > 600 ? `${data.content.slice(0, 600)}…` : data.content}`;
+  await notify({ userIds: mentionIds, orgId: user.orgId, type: "mentioned", title: `${user.name} mentioned you on ${workItem.key}: ${workItem.title}`, message: snippet, entityType: "WorkItem", entityId: workItem._id, projectId: project._id, skipUserId: user.id });
   const watchers = await viewersAmong(workItem.watcherIds.filter((w) => !mentionIds.includes(w.toString())), project, workItem, visibility);
-  await notify({ userIds: watchers, orgId: user.orgId, type: "comment_added", title: `New comment on ${workItem.key}`, entityType: "WorkItem", entityId: workItem._id, projectId: project._id, skipUserId: user.id });
+  await notify({ userIds: watchers, orgId: user.orgId, type: "comment_added", title: `New comment on ${workItem.key}: ${workItem.title}`, message: snippet, entityType: "WorkItem", entityId: workItem._id, projectId: project._id, skipUserId: user.id });
   return comment;
 }
 
@@ -85,6 +86,7 @@ export async function deleteComment(user: AuthUser, commentId: string) {
   const { comment, project } = await loadComment(user, commentId);
   if (comment.authorId.toString() !== user.id) await authorize(user, "comment.delete.any", { project });
   comment.deletedAt = new Date();
+  comment.set("deletedBy", user.id);
   await comment.save();
 }
 

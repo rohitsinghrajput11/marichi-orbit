@@ -1,5 +1,6 @@
 "use client";
 
+import { AppsSettings } from "@/components/settings/apps-settings";
 import { ChatSettings } from "@/components/settings/chat-settings";
 import { useState } from "react";
 import { QrCode } from "@/components/qr-code";
@@ -56,11 +57,12 @@ function Success({ text }: { text: string | null }) {
 }
 
 export default function SettingsPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [tab, setTab] = useState("profile");
   const tabs = [
     { value: "profile", label: "Profile" },
     { value: "security", label: "Security" },
+    ...(!me?.user.isExternal ? [{ value: "apps", label: "Apps & calendar" }] : []),
     ...(can("org.settings.view") ? [{ value: "organization", label: "Organization" }] : []),
     ...(can("org.settings.manage") ? [{ value: "integrations", label: "Integrations" }] : []),
   ];
@@ -70,6 +72,7 @@ export default function SettingsPage() {
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === "profile" && <ProfileTab />}
       {tab === "security" && <SecurityTab />}
+      {tab === "apps" && <AppsSettings />}
       {tab === "organization" && can("org.settings.view") && <OrganizationTab />}
       {tab === "integrations" && can("org.settings.manage") && <ChatSettings />}
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientHome } from "@/components/client-home";
 import {
   CalendarClock,
   CheckCircle2,
@@ -486,9 +487,10 @@ const muted = (text?: string) => <span className="hidden text-xs text-muted sm:i
 
 export default function DashboardPage() {
   const { me, hasRole } = useAuth();
-  const { data, error, loading } = useApi<Dashboard>("/reports/dashboard");
+  const { data, error, loading } = useApi<Dashboard>(me && !me.user.isExternal ? "/reports/dashboard" : null);
 
-  if (loading) return <Spinner />;
+  if (me?.user.isExternal) return <ClientHome />;
+  if (loading || !data) return error ? <ErrorText error={error} /> : <Spinner />;
   if (error || !data) return <ErrorText error={error ?? "Could not load dashboard"} />;
 
   const client = !!me?.user.isExternal;

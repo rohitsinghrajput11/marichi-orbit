@@ -3,6 +3,7 @@ import { revokeAllSessions } from "../auth/auth.service.js";
 import { weeklyClientReports } from "../client-updates/client-email.service.js";
 import { checkBudgetAlerts } from "../finance/finance.service.js";
 import { runHealthChecks } from "../insights/insight.service.js";
+import { onLeave } from "../leave/leave.service.js";
 import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
@@ -75,7 +76,8 @@ export async function timeReminders(now = new Date()) {
     if (busy.length === 0) continue;
     const users = await User.find({ _id: { $in: busy }, orgId: org._id, status: "active", isExternal: false }).select("_id").lean();
     const logged = new Set((await TimeLog.distinct("userId", { orgId: org._id, date: { $gte: yesterday, $lt: new Date(yesterday.getTime() + DAY) } })).map(String));
-    const targets = users.filter((u) => !logged.has(u._id.toString())).map((u) => u._id);
+    const away = await onLeave(org._id, yesterday);
+    const targets = users.filter((u) => !logged.has(u._id.toString()) && !away.has(u._id.toString())).map((u) => u._id);
     if (targets.length === 0) continue;
     await notify({ userIds: targets, orgId: org._id, type: "general", title: `You haven't logged any time for ${label}. Add it from My tasks or Timesheets.`, email: false });
     reminded += targets.length;

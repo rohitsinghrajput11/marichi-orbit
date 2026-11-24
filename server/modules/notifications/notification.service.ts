@@ -1,5 +1,7 @@
 import { Notification } from "./notification.model.js";
 import { User } from "../users/user.model.js";
+import { replyAddress } from "../inbound-email/inbound-email.service.js";
+import { sendPush } from "../push/push.service.js";
 import { postToChat } from "./chat.js";
 import { deliverEmail } from "./mailer.js";
 
@@ -41,13 +43,16 @@ export async function notify(data: {
     }))
   );
 
-  const body = [data.message, linkFor(data.entityType, data.entityId, data.projectId)].filter(Boolean).join("\n\n");
+  const link = linkFor(data.entityType, data.entityId, data.projectId);
+  const body = [data.message, link].filter(Boolean).join("\n\n");
+  await sendPush(users.map((u) => u._id.toString()), { title: data.title, body: data.message?.slice(0, 200), url: link, tag: data.entityId?.toString() }).catch((err) => console.error("Push failed", err));
   await Promise.all(
     users.map(async (u, i) => {
       // Mails are compulsory for external client users; they cannot be skipped
       if (data.email === false) return;
       if (!u.isExternal && u.emailNotifications === false) return;
-      const emailStatus = await deliverEmail(u.email, data.title, body);
+      const replyTo = data.entityType === "WorkItem" && data.entityId ? await replyAddress(u._id, data.entityId) : null;
+      const emailStatus = await deliverEmail(u.email, data.title, replyTo ? `${body}\n\nReply to this email to add a comment.` : body, undefined, replyTo ? { replyTo } : {});
       await Notification.updateOne({ _id: created[i]!._id }, { emailStatus });
     })
   );

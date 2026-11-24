@@ -1,6 +1,7 @@
 "use client";
 
-import { Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { registerWorker } from "@/lib/push";
+import { CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -157,6 +158,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [loading, me, router]);
 
   useEffect(() => {
+    if (me && !me.user.isExternal) registerWorker();
+  }, [me]);
+
+  useEffect(() => {
     if (!me) return;
     const load = () =>
       api<{ unread: number }>("/notifications", { query: { limit: 1 } })
@@ -269,10 +274,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/people", label: "People", icon: Users, show: (c) => c("user.view") },
     { href: "/teams", label: "Teams", icon: UsersRound, show: (c) => c("user.view") },
     { href: "/workload", label: "Workload", icon: Gauge, show: (_, int) => int },
+    { href: "/leave", label: "Leave", icon: CalendarOff, show: (_, int) => int },
     { href: "/reports", label: "Reports", icon: Sparkles, show: (_, int) => int },
     { href: "/finance", label: "Finance", icon: Wallet, show: (c) => c("report.view.financial") || c("rate.view") },
     { href: "/admin/activity", label: "Activity", icon: Activity, show: (c) => c("org.audit.view") },
     { href: "/audit", label: "Audit log", icon: ScrollText, show: (c) => c("org.audit.view") },
+    { href: "/trash", label: "Trash", icon: Trash2, show: (_, int) => int },
     { href: "/admin/roles", label: "Roles & permissions", icon: ShieldCheck, show: (c) => c("role.view") },
   ];
 

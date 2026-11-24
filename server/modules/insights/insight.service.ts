@@ -7,7 +7,9 @@ import { recordAudit } from "../audit/audit.service.js";
 import { Client } from "../clients/client.model.js";
 import { computeFinancials } from "../finance/finance.service.js";
 import { Invoice } from "../invoices/invoice.model.js";
+import { Leave } from "../leave/leave.model.js";
 import { notify } from "../notifications/notification.service.js";
+import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
 import { authorize, can, fieldAccess, loadVisibleProject, visibleProjects } from "../roles/authorization.service.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
@@ -52,6 +54,25 @@ export async function workload(user: AuthUser, query: { weeks?: number }) {
   const logged = await TimeLog.aggregate([{ $match: { workItemId: { $in: items.map((i) => i._id) } } }, { $group: { _id: "$workItemId", hours: { $sum: "$hours" } } }]);
   const spent = new Map(logged.map((l) => [l._id.toString(), l.hours]));
   const projects = new Map((await Project.find({ _id: { $in: [...new Set(items.map((i) => i.projectId.toString()))] } }).select("code").lean()).map((p) => [p._id.toString(), p.code]));
+  const org = await Organization.findById(user.orgId).select("workingDays holidays").lean();
+  const workDays = org?.workingDays?.length ? org.workingDays : [1, 2, 3, 4, 5];
+  const holidays = new Set((org?.holidays ?? []).map((h: any) => new Date(h.date).toISOString().slice(0, 10)));
+  const leaves = await Leave.find({ orgId: user.orgId, userId: { $in: people.map((p) => p._id) }, status: "approved", from: { $lt: end }, to: { $gte: start } }).lean();
+  const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+  const isWorkday = (d: Date) => workDays.includes(d.getUTCDay() === 0 ? 7 : d.getUTCDay()) && !holidays.has(dayKey(d));
+  const availability = (personId: string, week: Date) => {
+    let open = 0;
+    let off = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(week.getTime() + i * DAY);
+      if (!isWorkday(d)) continue;
+      const leave = leaves.find((l) => l.userId.toString() === personId && l.from <= d && l.to >= d);
+      const taken = leave ? (leave.halfDay ? 0.5 : 1) : 0;
+      off += taken;
+      open += 1 - taken;
+    }
+    return { open, off };
+  };
 
   return {
     weeks: weeks.map((w) => w.toISOString().slice(0, 10)),
@@ -86,7 +107,11 @@ export async function workload(user: AuthUser, query: { weeks?: number }) {
         name: person.name,
         designation: person.designation,
         capacity,
-        weeks: hours.map((h) => ({ hours: round(h), percent: Math.round((h / capacity) * 100) })),
+        weeks: hours.map((h, i) => {
+          const { open, off } = availability(person._id.toString(), weeks[i]!);
+          const weekCapacity = round((capacity * open) / workDays.length);
+          return { hours: round(h), capacity: weekCapacity, leaveDays: off, percent: weekCapacity > 0 ? Math.round((h / weekCapacity) * 100) : h > 0 ? 999 : 0 };
+        }),
         openItems: mine.length,
         overdue,
         unestimated,

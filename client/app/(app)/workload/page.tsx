@@ -10,7 +10,7 @@ type Person = {
   name: string;
   designation?: string;
   capacity: number;
-  weeks: { hours: number; percent: number }[];
+  weeks: { hours: number; percent: number; capacity: number; leaveDays: number }[];
   openItems: number;
   overdue: number;
   unestimated: number;
@@ -78,9 +78,9 @@ export default function WorkloadPage() {
                     </td>
                     {p.weeks.map((w, i) => (
                       <td key={i} className="px-1.5 py-2.5">
-                        <div className={cn("mx-auto flex h-9 w-16 flex-col items-center justify-center rounded-lg text-[11px] font-semibold leading-tight", tone(w.percent))} title={`${w.hours}h of ${p.capacity}h`}>
-                          <span>{w.percent}%</span>
-                          <span className="font-normal opacity-80">{w.hours}h</span>
+                        <div className={cn("mx-auto flex h-9 w-16 flex-col items-center justify-center rounded-lg text-[11px] font-semibold leading-tight", tone(w.percent))} title={`${w.hours}h of ${w.capacity}h available${w.leaveDays ? ` · ${w.leaveDays} day(s) leave` : ""}`}>
+                          <span>{w.capacity === 0 && w.hours === 0 ? "away" : `${w.percent > 999 ? ">999" : w.percent}%`}</span>
+                          <span className="font-normal opacity-80">{w.hours}h{w.leaveDays ? ` · ${w.leaveDays}d off` : ""}</span>
                         </div>
                       </td>
                     ))}
@@ -116,7 +116,7 @@ export default function WorkloadPage() {
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded bg-emerald-500/70" /> under 80%</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded bg-amber-400/80" /> 80–100%</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded bg-danger/85" /> over capacity</span>
-            <span>Click a person to see their upcoming tasks.</span>
+            <span>Capacity drops for approved leave and holidays. Click a person to see their upcoming tasks.</span>
           </div>
         </Card>
       )}

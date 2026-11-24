@@ -12,6 +12,7 @@ const commentSchema = new mongoose.Schema(
     reactions: [{ _id: false, emoji: String, userIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }] }],
     editedAt: { type: Date },
     deletedAt: { type: Date },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

@@ -146,7 +146,7 @@ export async function getVersions(user: AuthUser, attachmentId: string) {
 export async function deleteAttachment(user: AuthUser, attachmentId: string) {
   const { attachment, project } = await loadAttachment(user, attachmentId);
   if (attachment.uploadedBy.toString() !== user.id) await authorize(user, "file.delete.any", { project });
-  await Attachment.updateOne({ _id: attachment._id }, { deletedAt: new Date(), isLatest: false });
+  await Attachment.updateOne({ _id: attachment._id }, { deletedAt: new Date(), deletedBy: user.id, isLatest: false });
   if (attachment.isLatest !== false && attachment.versionGroupId) {
     const next = await Attachment.findOne({ versionGroupId: attachment.versionGroupId, deletedAt: null }).sort({ version: -1 }).lean();
     if (next) await Attachment.updateOne({ _id: next._id }, { isLatest: true });

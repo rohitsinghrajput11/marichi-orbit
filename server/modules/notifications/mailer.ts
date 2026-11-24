@@ -26,7 +26,7 @@ function toHtml(subject: string, body: string) {
 
 export type Attachment = { filename: string; content: Buffer; contentType?: string };
 
-export async function deliverEmail(to: string, subject: string, body = "", attachments?: Attachment[]) {
+export async function deliverEmail(to: string, subject: string, body = "", attachments?: Attachment[], options: { replyTo?: string } = {}) {
   if (emailDriver() === "log") {
     if (process.env.NODE_ENV !== "test") console.log(`[email:dev] to=${to} subject="${subject}"${attachments?.length ? ` attachments=${attachments.map((a) => a.filename).join(",")}` : ""}\n${body}`);
     return "logged" as const;
@@ -39,6 +39,7 @@ export async function deliverEmail(to: string, subject: string, body = "", attac
       text: body,
       html: toHtml(subject, body),
       attachments,
+      replyTo: options.replyTo,
     });
     return "sent" as const;
   } catch (err) {
