@@ -13,6 +13,7 @@ import { RateCard } from "../rate-cards/rate-card.model.js";
 import { authorize, can, loadVisibleProject } from "../roles/authorization.service.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
+import { Expense } from "../expenses/expense.model.js";
 import { Invoice } from "./invoice.model.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -84,7 +85,33 @@ export async function billableMilestones(user: AuthUser, projectId: string) {
   return milestones.map((m) => ({ _id: m._id, name: m.name, dueDate: m.dueDate, completedAt: m.completedAt, billingAmount: m.billingAmount?.toString() }));
 }
 
-export async function invoiceFromMilestones(user: AuthUser, data: { projectId: string; milestoneIds: string[]; taxPercent?: number; dueInDays?: number; notes?: string }) {
+async function expenseLines(projectId: any) {
+  const rows = await Expense.find({ projectId, status: "approved", billable: true, invoiceId: null }).sort({ date: 1 }).lean();
+  return {
+    ids: rows.map((r) => r._id),
+    lines: rows.map((r) => {
+      const amount = toPaise(r.amount);
+      return { description: `Expense: ${r.description} (${r.date.toISOString().slice(0, 10)})`, quantity: 1, unit: "expense", ratePaise: amount, amountPaise: amount };
+    }),
+  };
+}
+
+async function claimExpenses(invoiceId: any, ids: any[]) {
+  if (!ids.length) return;
+  const res = await Expense.updateMany({ _id: { $in: ids }, invoiceId: null }, { invoiceId });
+  if (res.modifiedCount !== ids.length) {
+    await Expense.updateMany({ invoiceId }, { $unset: { invoiceId: 1 } });
+    throw new HttpError(409, "Some expenses were invoiced at the same time. Please try again");
+  }
+}
+
+export async function billableExpenses(user: AuthUser, projectId: string) {
+  const project = await loadForBilling(user, projectId);
+  const rows = await Expense.find({ projectId: project._id, status: "approved", billable: true, invoiceId: null }).select("description amount date").sort({ date: 1 }).lean();
+  return rows.map((r) => ({ _id: r._id, description: r.description, date: r.date, amount: r.amount.toString() }));
+}
+
+export async function invoiceFromMilestones(user: AuthUser, data: { projectId: string; milestoneIds: string[]; taxPercent?: number; dueInDays?: number; notes?: string; includeExpenses?: boolean }) {
   const project = await loadForBilling(user, data.projectId);
   const claimed = [];
   try {
@@ -97,7 +124,14 @@ export async function invoiceFromMilestones(user: AuthUser, data: { projectId: s
       const amount = toPaise(m.billingAmount);
       return { description: `Milestone: ${m.name}`, quantity: 1, unit: "milestone", ratePaise: amount, amountPaise: amount, milestoneId: m._id };
     });
-    const invoice = await save(user, project, { source: "milestones", lines, taxPercent: data.taxPercent, dueInDays: data.dueInDays, notes: data.notes });
+    const extra = data.includeExpenses ? await expenseLines(project._id) : { ids: [], lines: [] };
+    const invoice = await save(user, project, { source: "milestones", lines: [...lines, ...extra.lines], taxPercent: data.taxPercent, dueInDays: data.dueInDays, notes: data.notes });
+    try {
+      await claimExpenses(invoice._id, extra.ids);
+    } catch (err) {
+      await Invoice.deleteOne({ _id: invoice._id });
+      throw err;
+    }
     await recordAudit({ user, action: "invoice.created", entityType: "Invoice", entityId: invoice._id, projectId: project._id, metadata: { number: invoice.number, milestones: claimed.length } });
     return present(invoice.toObject());
   } catch (err) {
@@ -106,7 +140,7 @@ export async function invoiceFromMilestones(user: AuthUser, data: { projectId: s
   }
 }
 
-export async function invoiceFromHours(user: AuthUser, data: { projectId: string; from: Date; to: Date; taxPercent?: number; dueInDays?: number; notes?: string }) {
+export async function invoiceFromHours(user: AuthUser, data: { projectId: string; from: Date; to: Date; taxPercent?: number; dueInDays?: number; notes?: string; includeExpenses?: boolean }) {
   const project = await loadForBilling(user, data.projectId);
   const card = project.serviceDetails?.rateCardId ? await RateCard.findOne({ _id: project.serviceDetails.rateCardId, orgId: project.orgId, status: "active" }).lean() : null;
   if (!card) throw new HttpError(422, "This project needs an active rate card to bill hours");
@@ -127,7 +161,14 @@ export async function invoiceFromHours(user: AuthUser, data: { projectId: string
     groups.set(key, group);
   }
   const lines = [...groups.values()].map((g) => ({ description: g.description, quantity: g.centiHours / 100, unit: "hour", ratePaise: g.ratePaise, amountPaise: Math.round((g.centiHours * g.ratePaise) / 100) }));
-  const invoice = await save(user, project, { source: "hours", lines, taxPercent: data.taxPercent, dueInDays: data.dueInDays, notes: data.notes, periodFrom: data.from, periodTo: data.to });
+  const extra = data.includeExpenses ? await expenseLines(project._id) : { ids: [], lines: [] };
+  const invoice = await save(user, project, { source: "hours", lines: [...lines, ...extra.lines], taxPercent: data.taxPercent, dueInDays: data.dueInDays, notes: data.notes, periodFrom: data.from, periodTo: data.to });
+  try {
+    await claimExpenses(invoice._id, extra.ids);
+  } catch (err) {
+    await Invoice.deleteOne({ _id: invoice._id });
+    throw err;
+  }
   const marked = await TimeLog.updateMany({ _id: { $in: logs.map((l) => l._id) }, invoiceId: null }, { invoiceId: invoice._id });
   if (marked.modifiedCount !== logs.length) {
     await TimeLog.updateMany({ invoiceId: invoice._id }, { $unset: { invoiceId: 1 } });
@@ -176,6 +217,7 @@ export async function setStatus(user: AuthUser, invoiceId: string, status: "sent
     const milestoneIds = invoice.lines.map((l) => l.milestoneId).filter(Boolean);
     if (milestoneIds.length) await Milestone.updateMany({ _id: { $in: milestoneIds }, billingStatus: "invoiced" }, { billingStatus: "ready_for_invoice" });
     await TimeLog.updateMany({ invoiceId: invoice._id }, { $unset: { invoiceId: 1 } });
+    await Expense.updateMany({ invoiceId: invoice._id }, { $unset: { invoiceId: 1 } });
   }
   await invoice.save();
   await recordAudit({ user, action: `invoice.${status}`, entityType: "Invoice", entityId: invoice._id, projectId: invoice.projectId });

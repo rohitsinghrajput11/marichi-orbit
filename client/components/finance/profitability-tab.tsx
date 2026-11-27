@@ -17,6 +17,7 @@ type Row = {
   contractValue: string;
   revenue: string;
   cost: string;
+  expenses?: string;
   margin: string;
   marginPercent: number | null;
   hours: number;
@@ -39,7 +40,7 @@ export function ProfitabilityTab() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["planned", "active", "on_hold", "completed"]} placeholder="All open & completed" className="w-48" />
-        <span className="text-xs text-muted">Cost uses rate card cost rates Ã— approved hours. Revenue is the contract value for fixed-price projects and billed hours for time & material.</span>
+        <span className="text-xs text-muted">Cost uses rate card cost rates × approved hours. Revenue is the contract value for fixed-price projects and billed hours for time & material.</span>
       </div>
       <ErrorText error={error && /permission/i.test(error) ? "You don't have access to profitability." : error} />
       {loading && !data ? (
@@ -55,7 +56,7 @@ export function ProfitabilityTab() {
             <Stat label="Cost" value={formatMoney(sum("cost"), currency)} />
             <Stat label="Margin" value={formatMoney(margin, currency)} sub={revenue ? `${Math.round((margin / revenue) * 1000) / 10}% overall` : undefined} />
           </div>
-          <Table head={["Project", "Client", "Model", "Revenue", "Cost", "Margin", "Margin %", "Hours", "Invoiced", "Paid"]}>
+          <Table head={["Project", "Client", "Model", "Revenue", "Cost", "of which expenses", "Margin", "Margin %", "Hours", "Invoiced", "Paid"]}>
             {rows.map((r) => (
               <tr key={r.projectId}>
                 <Td>
@@ -65,13 +66,14 @@ export function ProfitabilityTab() {
                   </Link>
                   {r.missingRates > 0 && <div className="text-[11px] text-warning">{r.missingRates} time entries have no rate</div>}
                 </Td>
-                <Td className="text-muted">{r.client ?? "â€”"}</Td>
-                <Td className="text-xs text-muted">{r.billingModel ? labelize(r.billingModel) : "â€”"}</Td>
+                <Td className="text-muted">{r.client ?? "—"}</Td>
+                <Td className="text-xs text-muted">{r.billingModel ? labelize(r.billingModel) : "—"}</Td>
                 <Td className="tabular-nums">{formatMoney(money(r.revenue), r.currency)}</Td>
                 <Td className="tabular-nums">{formatMoney(money(r.cost), r.currency)}</Td>
+                <Td className="tabular-nums text-muted">{formatMoney(money(r.expenses ?? "0"), r.currency)}</Td>
                 <Td className={cn("tabular-nums font-medium", (money(r.margin) ?? 0) < 0 && "text-danger")}>{formatMoney(money(r.margin), r.currency)}</Td>
                 <Td className={cn("tabular-nums font-semibold", r.marginPercent === null ? "text-muted" : r.marginPercent < 0 ? "text-danger" : r.marginPercent < 20 ? "text-warning" : "text-success")}>
-                  {r.marginPercent === null ? "â€”" : `${r.marginPercent}%`}
+                  {r.marginPercent === null ? "—" : `${r.marginPercent}%`}
                 </Td>
                 <Td className="tabular-nums">{r.hours}</Td>
                 <Td className="tabular-nums">{formatMoney(r.invoiced, r.currency)}</Td>

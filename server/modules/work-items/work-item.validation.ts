@@ -39,6 +39,12 @@ export const createWorkItemSchema = z.object({
   customFields: z.record(z.string(), z.any()).optional(),
 });
 
+export const rescheduleSchema = z.object({
+  startDate: z.coerce.date().nullable().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
+  shiftDependents: z.boolean().optional(),
+});
+
 export const updateWorkItemSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(50000).optional(),

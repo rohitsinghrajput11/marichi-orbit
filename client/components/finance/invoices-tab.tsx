@@ -37,6 +37,8 @@ function CreateInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [to, setTo] = useState(today);
   const [tax, setTax] = useState("");
   const [notes, setNotes] = useState("");
+  const [includeExpenses, setIncludeExpenses] = useState(true);
+  const expenses = useApi<{ _id: string; description: string; amount: string }[]>(projectId ? `/projects/${projectId}/billable-expenses` : null);
   const { busy, error, run } = useAction();
   const project = projects.data?.items.find((p) => p._id === projectId);
   const currency = project?.serviceDetails?.currency ?? "INR";
@@ -44,7 +46,7 @@ function CreateInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCre
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const options = { taxPercent: tax === "" ? undefined : Number(tax), notes: notes || undefined };
+      const options = { taxPercent: tax === "" ? undefined : Number(tax), notes: notes || undefined, includeExpenses: includeExpenses && !!expenses.data?.length };
       if (source === "milestones") await api("/invoices/from-milestones", { body: { projectId, milestoneIds: picked, ...options } });
       else await api("/invoices/from-hours", { body: { projectId, from, to: `${to}T23:59:59.999Z`, ...options } });
       onCreated();
@@ -117,6 +119,12 @@ function CreateInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCre
             <Input type="number" min="0" max="100" step="0.01" value={tax} onChange={(e) => setTax(e.target.value)} />
           </Field>
         </div>
+        {!!expenses.data?.length && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={includeExpenses} onChange={(e) => setIncludeExpenses(e.target.checked)} />
+            Also bill {expenses.data.length} approved expense{expenses.data.length === 1 ? "" : "s"} ({formatMoney(expenses.data.reduce((s, x) => s + (money(x.amount) ?? 0), 0), currency)})
+          </label>
+        )}
         <Field label="Notes on the invoice (optional)">
           <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>

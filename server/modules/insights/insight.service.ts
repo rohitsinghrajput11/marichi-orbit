@@ -7,6 +7,7 @@ import { recordAudit } from "../audit/audit.service.js";
 import { Client } from "../clients/client.model.js";
 import { computeFinancials } from "../finance/finance.service.js";
 import { Invoice } from "../invoices/invoice.model.js";
+import { bookedHours } from "../bookings/booking.service.js";
 import { Leave } from "../leave/leave.model.js";
 import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
@@ -58,6 +59,7 @@ export async function workload(user: AuthUser, query: { weeks?: number }) {
   const workDays = org?.workingDays?.length ? org.workingDays : [1, 2, 3, 4, 5];
   const holidays = new Set((org?.holidays ?? []).map((h: any) => new Date(h.date).toISOString().slice(0, 10)));
   const leaves = await Leave.find({ orgId: user.orgId, userId: { $in: people.map((p) => p._id) }, status: "approved", from: { $lt: end }, to: { $gte: start } }).lean();
+  const bookings: any[] = await bookedHours(user.orgId, people.map((p) => p._id), start, end);
   const dayKey = (d: Date) => d.toISOString().slice(0, 10);
   const isWorkday = (d: Date) => workDays.includes(d.getUTCDay() === 0 ? 7 : d.getUTCDay()) && !holidays.has(dayKey(d));
   const availability = (personId: string, week: Date) => {
@@ -110,7 +112,18 @@ export async function workload(user: AuthUser, query: { weeks?: number }) {
         weeks: hours.map((h, i) => {
           const { open, off } = availability(person._id.toString(), weeks[i]!);
           const weekCapacity = round((capacity * open) / workDays.length);
-          return { hours: round(h), capacity: weekCapacity, leaveDays: off, percent: weekCapacity > 0 ? Math.round((h / weekCapacity) * 100) : h > 0 ? 999 : 0 };
+          const weekEnd = new Date(weeks[i]!.getTime() + WEEK);
+          const mine = bookings.filter((b) => b.userId.toString() === person._id.toString() && b.from < weekEnd && b.to >= weeks[i]!);
+          const booked = round(mine.reduce((s, b) => s + b.hoursPerWeek * (open / workDays.length), 0));
+          return {
+            hours: round(h),
+            capacity: weekCapacity,
+            leaveDays: off,
+            percent: weekCapacity > 0 ? Math.round((h / weekCapacity) * 100) : h > 0 ? 999 : 0,
+            booked,
+            bookedPercent: weekCapacity > 0 ? Math.round((booked / weekCapacity) * 100) : booked > 0 ? 999 : 0,
+            bookings: mine.map((b) => ({ project: b.projectId?.code, hours: b.hoursPerWeek, status: b.status })),
+          };
         }),
         openItems: mine.length,
         overdue,
@@ -242,6 +255,7 @@ export async function profitability(user: AuthUser, query: { status?: string }) 
       marginPercent: f.margin.marginPercent,
       hours: f.hours.approved,
       budgetBurnPercent: f.hours.burnPercent,
+      expenses: f.money.expenses,
       invoiced: sum(["draft", "sent", "paid"]),
       paid: sum(["paid"]),
       missingRates: f.missingRates,

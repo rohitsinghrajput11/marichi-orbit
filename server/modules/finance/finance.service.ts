@@ -2,6 +2,7 @@ import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { Client } from "../clients/client.model.js";
+import { expenseTotals } from "../expenses/expense.service.js";
 import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
@@ -54,11 +55,13 @@ export async function computeFinancials(project: any) {
     }
   }
 
+  const expenses = await expenseTotals(project._id);
+  costPaise += expenses.costPaise;
   const budgetHours = details.budgetHours ?? 0;
   const budgetPaise = toPaise(details.budgetAmount ?? details.contractValue);
   const contractPaise = toPaise(details.contractValue);
   const fixedRevenue = ["fixed_price", "milestone_based"].includes(details.billingModel);
-  const revenuePaise = fixedRevenue ? contractPaise : billedPaise;
+  const revenuePaise = fixedRevenue ? contractPaise : billedPaise + expenses.billablePaise;
   const usedHours = approvedHours;
   const burnRateHoursPerWeek = round(recentHours / 4);
   const remainingHours = budgetHours - usedHours;
@@ -82,7 +85,9 @@ export async function computeFinancials(project: any) {
       budgetAmount: fromPaise(budgetPaise),
       actualValue: fromPaise(valuePaise),
       billedAmount: fromPaise(billedPaise),
-      burnPercent: pct(valuePaise, budgetPaise),
+      burnPercent: pct(valuePaise + expenses.costPaise, budgetPaise),
+      expenses: fromPaise(expenses.costPaise),
+      billableExpenses: fromPaise(expenses.billablePaise),
     },
     margin: {
       revenue: fromPaise(revenuePaise),

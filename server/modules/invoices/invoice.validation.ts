@@ -1,10 +1,11 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import { objectId } from "../../middleware/validate.middleware.js";
 
 const options = {
   taxPercent: z.number().min(0).max(100).optional(),
   dueInDays: z.number().int().min(0).max(365).optional(),
   notes: z.string().max(2000).optional(),
+  includeExpenses: z.boolean().optional(),
 };
 
 export const fromMilestonesSchema = z.object({

@@ -18,7 +18,9 @@ import { RoadmapTab } from "@/components/project/roadmap-tab";
 import { RisksTab } from "@/components/project/risks-tab";
 import { SprintsTab } from "@/components/project/sprints-tab";
 import { StatusReportsTab } from "@/components/project/status-reports-tab";
+import { ExpensesTab } from "@/components/project/expenses-tab";
 import { TimeTab } from "@/components/project/time-tab";
+import { TimelineTab } from "@/components/project/timeline-tab";
 import { WorkItemsTab, useProjectMembers } from "@/components/project/work-items-tab";
 import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, toDateInput } from "@/components/ui";
 import { api, money, type Paged } from "@/lib/api";
@@ -36,8 +38,8 @@ const TRANSITIONS: Record<string, string[]> = {
   archived: [],
 };
 
-const PRODUCT_TABS = ["overview", "work_items", "backlog", "board", "sprints", "roadmap", "milestones", "releases", "risks", "issues", "members", "files", "time", "budget", "status_reports"];
-const SERVICE_TABS = ["overview", "work_items", "board", "milestones", "change_requests", "risks", "issues", "members", "files", "time", "budget", "status_reports"];
+const PRODUCT_TABS = ["overview", "work_items", "backlog", "board", "timeline", "sprints", "roadmap", "milestones", "releases", "risks", "issues", "members", "files", "time", "expenses", "budget", "status_reports"];
+const SERVICE_TABS = ["overview", "work_items", "board", "timeline", "milestones", "change_requests", "risks", "issues", "members", "files", "time", "expenses", "budget", "status_reports"];
 
 const TAB_COMPONENTS: Record<string, (props: { project: Project }) => React.ReactNode> = {
   overview: OverviewTab,
@@ -54,6 +56,8 @@ const TAB_COMPONENTS: Record<string, (props: { project: Project }) => React.Reac
   members: MembersTab,
   files: FilesTab,
   time: TimeTab,
+  timeline: TimelineTab,
+  expenses: ExpensesTab,
   budget: BudgetTab,
   status_reports: StatusReportsTab,
 };
@@ -80,7 +84,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const limited = !project.status;
   const internal = !me?.user.isExternal;
   const archived = project.status === "archived";
-  const tabs = (project.type === "product" ? PRODUCT_TABS : SERVICE_TABS).filter((t) => internal || !["budget", "time"].includes(t));
+  const tabs = (project.type === "product" ? PRODUCT_TABS : SERVICE_TABS).filter((t) => internal || !["budget", "time", "expenses"].includes(t));
   const Current = TAB_COMPONENTS[tab] ?? OverviewTab;
 
   const toggleArchive = () => {

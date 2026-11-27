@@ -1,7 +1,7 @@
 "use client";
 
 import { registerWorker } from "@/lib/push";
-import { CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, type LucideIcon } from "lucide-react";
+import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -270,6 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const adminNavItems: NavItem[] = [
     { href: "/workspaces", label: "Workspaces", icon: BriefcaseBusiness, show: (_, int) => int },
     { href: "/clients", label: "Clients", icon: Building2, show: (_, int) => int },
+    { href: "/proposals", label: "Proposals", icon: FileSignature, show: (_, int) => int },
     { href: "/templates", label: "Templates", icon: LayoutTemplate, show: (_, int) => int },
     { href: "/people", label: "People", icon: Users, show: (c) => c("user.view") },
     { href: "/teams", label: "Teams", icon: UsersRound, show: (c) => c("user.view") },

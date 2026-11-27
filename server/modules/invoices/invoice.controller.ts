@@ -1,10 +1,14 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import * as service from "./invoice.service.js";
 
 const id = (req: Request) => String(req.params.invoiceId);
 
 export async function billableMilestones(req: Request, res: Response) {
   res.json(await service.billableMilestones(req.user!, String(req.params.projectId)));
+}
+
+export async function billableExpenses(req: Request, res: Response) {
+  res.json(await service.billableExpenses(req.user!, String(req.params.projectId)));
 }
 
 export async function fromMilestones(req: Request, res: Response) {

@@ -53,7 +53,7 @@ export default function ReportsPage() {
         <Card className="p-6">
           <p className="text-sm">Workload has its own page with weekly capacity, overloaded people and each person&apos;s upcoming tasks.</p>
           <Link href="/workload" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">
-            Open Workload â†’
+            Open Workload →
           </Link>
         </Card>
       ) : (
@@ -97,7 +97,7 @@ function ExportsTab() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <span className="font-medium">Project exports</span>
           <div className="w-72">
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="Select a project" options={(projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} Â· ${p.name}` }))} />
+            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="Select a project" options={(projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }))} />
           </div>
         </div>
         {!project ? (
@@ -284,8 +284,8 @@ function PortfolioTab() {
                 <Td>
                   <Badge tone={healthTone[p.health]}>{p.health}</Badge>
                 </Td>
-                <Td>{p.owner ?? "â€”"}</Td>
-                <Td>{p.projectManager ?? "â€”"}</Td>
+                <Td>{p.owner ?? "—"}</Td>
+                <Td>{p.projectManager ?? "—"}</Td>
                 <Td className="whitespace-nowrap">{formatDate(p.dueDate)}</Td>
                 <Td>
                   <ProgressBar percent={p.progress.percent} />

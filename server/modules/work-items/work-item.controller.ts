@@ -48,6 +48,10 @@ export async function restoreWorkItem(req: Request, res: Response) {
   res.json(await workItemService.setArchived(req.user!, itemId(req), false));
 }
 
+export async function reschedule(req: Request, res: Response) {
+  res.json(await workItemService.reschedule(req.user!, itemId(req), req.body));
+}
+
 export async function duplicateWorkItem(req: Request, res: Response) {
   res.status(201).json(await workItemService.duplicateWorkItem(req.user!, itemId(req)));
 }

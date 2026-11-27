@@ -41,6 +41,8 @@ export const ALLOWED_PARENTS: Record<string, Record<string, (string | null)[]>> 
   },
 };
 
+const OPEN_DONE = ["done", "accepted", "cancelled"];
+
 export const TRANSITIONS: Record<string, string[]> = {
   backlog: ["todo", "in_progress", "done", "blocked", "cancelled"],
   todo: ["backlog", "in_progress", "done", "blocked", "cancelled"],
@@ -371,7 +373,7 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
       if (blockedUser?.email?.toLowerCase() === emailTo) emailTo = undefined;
     }
     if (emailTo) {
-      const subject = `Action Required: Blocker on ${item.key} Â· ${item.title}`;
+      const subject = `Action Required: Blocker on ${item.key} · ${item.title}`;
       const body = `Hi ${recipientName},\n\nYou have been listed as the person who can help unblock task "${item.title}" (${item.key}) in project "${project.name}".\n\nBlocker Reason:\n"${item.blockedReason || "No details provided"}"\n\nFlagged by: ${user.name || user.email}\n\nPlease review and help unblock this task:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/work-items/${item._id}\n\nThank you!`;
       await sendEmail(emailTo, subject, body);
     }
@@ -490,7 +492,7 @@ async function notifyClientMembersOfCompletion(user: AuthUser, item: any, projec
   }
 
   const noteInfo = item.clientDeliverableNote ? `\nDeliverable Note from Team:\n"${item.clientDeliverableNote}"\n` : "";
-  const subject = `Task Completed: ${item.key} Â· ${item.title}`;
+  const subject = `Task Completed: ${item.key} · ${item.title}`;
   const body = `Hi,\n\nThe task "${item.title}" (${item.key}) in project "${project.name}" has been completed by ${user.name || "the team"}.\n${noteInfo}${attachmentInfo}\nYou can log in to your client portal to review this item and download deliverables:\n${process.env.APP_BASE_URL ?? "http://localhost:3000"}/login\n\nThank you!`;
 
   for (const email of emails) {
@@ -737,6 +739,41 @@ export async function addDependency(user: AuthUser, workItemId: string, data: an
   }
   if (otherProject._id.toString() !== project._id.toString()) warnings.push(`Cross-project dependency on ${otherProject.code}`);
   return { dependency, warnings };
+}
+
+export async function reschedule(user: AuthUser, workItemId: string, data: { startDate?: Date | null; dueDate?: Date | null; shiftDependents?: boolean }) {
+  const { workItem } = await loadWorkItem(user, workItemId);
+  const oldDue = workItem.dueDate ? new Date(workItem.dueDate) : null;
+  await updateWorkItem(user, workItemId, { startDate: data.startDate, dueDate: data.dueDate });
+  const shifted: { key: string; startDate?: Date; dueDate?: Date }[] = [];
+  const delta = oldDue && data.dueDate ? new Date(data.dueDate).getTime() - oldDue.getTime() : 0;
+  if (!data.shiftDependents || delta <= 0) return { shifted, skipped: [] as string[] };
+  const skipped: string[] = [];
+  const queue: { id: string; due: Date }[] = [{ id: workItemId, due: new Date(data.dueDate!) }];
+  const seen = new Set([workItemId]);
+  while (queue.length) {
+    const current = queue.shift()!;
+    const deps = await WorkItemDependency.find({ dependsOnWorkItemId: current.id, type: "blocks" }).select("workItemId").lean();
+    for (const dep of deps) {
+      const id = dep.workItemId.toString();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const next = await WorkItem.findOne({ _id: id, archivedAt: null, status: { $nin: [...OPEN_DONE] } }).lean();
+      if (!next) continue;
+      const start = next.startDate ?? next.dueDate;
+      if (!start || start > current.due) continue;
+      const startDate = next.startDate ? new Date(next.startDate.getTime() + delta) : undefined;
+      const dueDate = next.dueDate ? new Date(next.dueDate.getTime() + delta) : undefined;
+      try {
+        await updateWorkItem(user, id, { ...(startDate ? { startDate } : {}), ...(dueDate ? { dueDate } : {}) });
+        shifted.push({ key: next.key, startDate, dueDate });
+        if (dueDate) queue.push({ id, due: dueDate });
+      } catch {
+        skipped.push(next.key);
+      }
+    }
+  }
+  return { shifted, skipped };
 }
 
 export async function removeDependency(user: AuthUser, workItemId: string, dependencyId: string) {

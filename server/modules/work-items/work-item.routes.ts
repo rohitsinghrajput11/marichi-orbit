@@ -23,6 +23,7 @@ router.get("/:workItemId", controller.getWorkItem);
 router.patch("/:workItemId", validate(schema.updateWorkItemSchema), controller.updateWorkItem);
 router.post("/:workItemId/archive", controller.archiveWorkItem);
 router.post("/:workItemId/restore", controller.restoreWorkItem);
+router.post("/:workItemId/reschedule", validate(schema.rescheduleSchema), controller.reschedule);
 router.post("/:workItemId/duplicate", controller.duplicateWorkItem);
 router.post("/:workItemId/move", validate(schema.moveSchema), controller.moveWorkItem);
 router.post("/:workItemId/watch", validate(schema.watchSchema), controller.watch);

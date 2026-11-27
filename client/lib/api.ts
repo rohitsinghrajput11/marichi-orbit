@@ -73,7 +73,8 @@ async function send(path: string, options: Options, retry: boolean): Promise<Res
         window.location.pathname.startsWith("/reset-password") ||
         window.location.pathname.startsWith("/accept-invitation") ||
         window.location.pathname.startsWith("/review") ||
-        window.location.pathname.startsWith("/feedback"));
+        window.location.pathname.startsWith("/feedback") ||
+        window.location.pathname.startsWith("/proposal"));
     if (typeof window !== "undefined" && !path.startsWith("/auth/me") && !isPublicPage) {
       window.location.href = "/login";
     }
