@@ -34,6 +34,10 @@ export async function pdf(req: Request, res: Response) {
   res.send(file.buffer);
 }
 
+export async function approve(req: Request, res: Response) {
+  res.json(await service.approveInvoice(req.user!, id(req)));
+}
+
 export async function setStatus(req: Request, res: Response) {
   res.json(await service.setStatus(req.user!, id(req), req.body.status));
 }

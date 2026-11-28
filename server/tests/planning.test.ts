@@ -162,9 +162,10 @@ describe("proposals", () => {
     expect(JSON.stringify(view.body)).not.toContain("createdBy");
 
     expect((await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "N" })).status).toBe(400);
-    const accepted = await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "Nina Patel" });
+    expect((await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "Nina Patel" })).status).toBe(400);
+    const accepted = await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "Nina Patel", email: "nina@nimbus.test", agree: true });
     expect(accepted.body.accepted).toBe(true);
-    expect((await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "Nina Patel" })).status).toBe(409);
+    expect((await api().post(`/api/v1/public/proposals/${token}/accept`).send({ name: "Nina Patel", email: "nina@nimbus.test", agree: true })).status).toBe(409);
 
     const nimbus = await Client.findOne({ orgId: org._id, name: "Nimbus Ltd" }).lean();
     expect(nimbus).toBeTruthy();

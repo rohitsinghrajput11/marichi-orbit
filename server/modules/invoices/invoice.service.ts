@@ -6,6 +6,8 @@ import { recordAudit } from "../audit/audit.service.js";
 import { Client } from "../clients/client.model.js";
 import { Milestone } from "../milestones/milestone.model.js";
 import { deliverEmail } from "../notifications/mailer.js";
+import { branding } from "../organizations/branding.service.js";
+import { notify } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
 import { findRate, fromPaise, toPaise } from "../rate-cards/rate-card.service.js";
@@ -13,6 +15,7 @@ import { RateCard } from "../rate-cards/rate-card.model.js";
 import { authorize, can, loadVisibleProject } from "../roles/authorization.service.js";
 import { TimeLog } from "../time-logs/time-log.model.js";
 import { User } from "../users/user.model.js";
+import { approvalSummary, holdsRole, requirementFor } from "../approval-rules/approval-rule.service.js";
 import { Expense } from "../expenses/expense.model.js";
 import { Invoice } from "./invoice.model.js";
 
@@ -40,6 +43,8 @@ async function save(user: AuthUser, project: any, data: { source: "milestones" |
   const tax = Math.round((subtotal * taxPercent) / 100);
   const issueDate = new Date();
   const terms = data.dueInDays ?? org?.invoiceDetails?.paymentTermsDays ?? 15;
+  const currency = project.serviceDetails?.currency ?? org?.currency ?? "INR";
+  const rule = await requirementFor(user.orgId, "invoice", (subtotal + tax) / 100, currency, 0);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       return await Invoice.create({
@@ -51,7 +56,10 @@ async function save(user: AuthUser, project: any, data: { source: "milestones" |
         periodFrom: data.periodFrom,
         periodTo: data.periodTo,
         lines: data.lines.map((l) => ({ description: l.description, quantity: l.quantity, unit: l.unit, rate: dec(l.ratePaise), amount: dec(l.amountPaise), milestoneId: l.milestoneId })),
-        currency: project.serviceDetails?.currency ?? org?.currency ?? "INR",
+        currency,
+        approvalsRequired: rule.required,
+        approverRoles: rule.roles,
+        approvalRule: rule.ruleName,
         subtotal: dec(subtotal),
         taxPercent,
         taxAmount: dec(tax),
@@ -72,6 +80,7 @@ export function present(invoice: any) {
   const money = (v: any) => (v === undefined || v === null ? undefined : v.toString());
   return {
     ...invoice,
+    approval: approvalSummary(invoice.approvals, invoice.approvalsRequired ?? 0),
     subtotal: money(invoice.subtotal),
     taxAmount: money(invoice.taxAmount),
     total: money(invoice.total),
@@ -205,10 +214,31 @@ export async function getInvoice(user: AuthUser, invoiceId: string) {
   return present((await loadInvoice(user, invoiceId)).toObject());
 }
 
+function assertApproved(invoice: any) {
+  const summary = approvalSummary(invoice.approvals, invoice.approvalsRequired ?? 0);
+  if (!summary.complete) throw new HttpError(422, `This invoice needs ${summary.remaining} more approval${summary.remaining === 1 ? "" : "s"}${invoice.approvalRule ? ` (rule: ${invoice.approvalRule})` : ""} before it can be sent or marked paid`);
+}
+
+export async function approveInvoice(user: AuthUser, invoiceId: string) {
+  const invoice = await loadInvoice(user, invoiceId);
+  if (invoice.status !== "draft") throw new HttpError(422, "Only draft invoices need approval");
+  if (invoice.createdBy.toString() === user.id) throw new HttpError(403, "Someone other than the creator must approve this invoice");
+  if (!(await holdsRole(user, invoice.approverRoles ?? []))) throw new HttpError(403, `Approval needs one of these roles: ${(invoice.approverRoles ?? []).join(", ")}`);
+  if ((invoice.approvals ?? []).some((a: any) => a.userId?.toString() === user.id)) throw new HttpError(409, "You already approved this invoice");
+  if (approvalSummary(invoice.approvals, invoice.approvalsRequired ?? 0).complete) throw new HttpError(409, "This invoice is already fully approved");
+  invoice.approvals.push({ userId: user.id as any, at: new Date() });
+  await invoice.save();
+  const summary = approvalSummary(invoice.approvals, invoice.approvalsRequired ?? 0);
+  await recordAudit({ user, action: "invoice.approved", entityType: "Invoice", entityId: invoice._id, projectId: invoice.projectId, metadata: summary });
+  if (summary.complete) await notify({ userIds: [invoice.createdBy], orgId: user.orgId, type: "general", title: `${invoice.number} is fully approved and ready to send` });
+  return present(invoice.toObject());
+}
+
 export async function setStatus(user: AuthUser, invoiceId: string, status: "sent" | "paid" | "void") {
   const invoice = await loadInvoice(user, invoiceId);
   const allowed: Record<string, string[]> = { draft: ["sent", "paid", "void"], sent: ["paid", "void"], paid: [], void: [] };
   if (!allowed[invoice.status]!.includes(status)) throw new HttpError(422, `Cannot change a ${invoice.status} invoice to ${status}`);
+  if (status !== "void") assertApproved(invoice);
   invoice.status = status;
   if (status === "sent") invoice.sentAt = new Date();
   if (status === "paid") invoice.paidAt = new Date();
@@ -232,6 +262,7 @@ export async function renderPdf(invoiceDoc: any) {
     Project.findById(invoice.projectId?._id ?? invoice.projectId).lean(),
   ]);
   const details: any = org?.invoiceDetails ?? {};
+  const brand = await branding(invoice.orgId);
   const fmt = (v: any) => `${invoice.currency} ${Number(v ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const day = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
@@ -245,12 +276,21 @@ export async function renderPdf(invoiceDoc: any) {
     const right = doc.page.width - 48;
     const width = right - left;
 
-    doc.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "Invoice", left, 48);
+    if (brand.logo) {
+      try {
+        doc.image(brand.logo, left, 40, { fit: [150, 46] });
+        doc.font("Helvetica-Bold").fontSize(11).fillColor("#151617").text(org?.name ?? "", left, 92);
+      } catch {
+        doc.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "Invoice", left, 48);
+      }
+    } else {
+      doc.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "Invoice", left, 48);
+    }
     doc.font("Helvetica").fontSize(9).fillColor("#555555");
     if (details.address) doc.text(details.address, { width: 260 });
     if (details.taxId) doc.text(`Tax ID: ${details.taxId}`);
 
-    doc.font("Helvetica-Bold").fontSize(22).fillColor(invoice.status === "void" ? "#999999" : "#f06a6a").text(invoice.status === "void" ? "VOID" : "INVOICE", left, 48, { width, align: "right" });
+    doc.font("Helvetica-Bold").fontSize(22).fillColor(invoice.status === "void" ? "#999999" : brand.color).text(invoice.status === "void" ? "VOID" : "INVOICE", left, 48, { width, align: "right" });
     doc.font("Helvetica").fontSize(9).fillColor("#151617");
     doc.text(`Invoice no: ${invoice.number}`, left, 78, { width, align: "right" });
     doc.text(`Issue date: ${day(invoice.issueDate)}`, { width, align: "right" });
@@ -274,7 +314,7 @@ export async function renderPdf(invoiceDoc: any) {
       { label: "Rate", w: width * 0.18, align: "right" as const },
       { label: "Amount", w: width * 0.2, align: "right" as const },
     ];
-    doc.rect(left, y, width, 22).fill("#151617");
+    doc.rect(left, y, width, 22).fill(brand.color);
     let x = left;
     doc.font("Helvetica-Bold").fontSize(9).fillColor("#ffffff");
     for (const c of cols) {
@@ -336,6 +376,7 @@ export async function invoicePdf(user: AuthUser, invoiceId: string) {
 export async function emailInvoice(user: AuthUser, invoiceId: string, to?: string) {
   const invoice = await loadInvoice(user, invoiceId);
   if (invoice.status === "void") throw new HttpError(422, "A void invoice cannot be sent");
+  assertApproved(invoice);
   const client = await Client.findById(invoice.clientId).lean();
   const project = await Project.findById(invoice.projectId).select("code name").lean();
   const org = await Organization.findById(user.orgId).select("name").lean();

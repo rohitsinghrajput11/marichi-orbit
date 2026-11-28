@@ -10,6 +10,7 @@ const DELEGATION_FIELDS = ["orgAdminCanManageRoles", "orgAdminCanViewBudgets"];
 const INVOICE_FIELDS = ["invoiceDetails"];
 const GENERAL_FIELDS = [
   "chatNotifications",
+  "brandColor",
   "name",
   "description",
   "logoUrl",
@@ -27,8 +28,11 @@ const GENERAL_FIELDS = [
 
 function present(org: any) {
   const chat = org.chatNotifications ?? {};
+  const { logo, ...rest } = org;
   return {
-    ...org,
+    ...rest,
+    hasLogo: !!logo?.contentType,
+    logoUpdatedAt: logo?.updatedAt,
     chatNotifications: { events: chat.events ?? [], slackWebhookUrl: maskWebhook(chat.slackWebhookUrl), teamsWebhookUrl: maskWebhook(chat.teamsWebhookUrl), slackConfigured: !!chat.slackWebhookUrl, teamsConfigured: !!chat.teamsWebhookUrl, availableEvents: CHAT_EVENTS },
   };
 }

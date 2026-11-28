@@ -19,6 +19,9 @@ type Expense = {
   reason?: string;
   invoiceId?: string;
   mine: boolean;
+  approvedByMe?: boolean;
+  approval?: { count: number; required: number; remaining: number; complete: boolean };
+  approvalRule?: string;
   submittedBy?: { name: string };
   receiptAttachmentId?: { _id: string; fileName: string };
 };
@@ -123,7 +126,7 @@ export function ExpensesTab({ project }: { project: Project }) {
           <Stat label="Approved" value={formatMoney(data.totals.approved, currency)} />
           <Stat label="Billable to client" value={formatMoney(data.totals.billable, currency)} sub={`${formatMoney(data.totals.invoiced, currency)} already invoiced`} />
           <Stat label="Waiting for approval" value={formatMoney(data.totals.pending, currency)} />
-          <Stat label="Counted in" value="Profitability" sub="approved expenses add to project cost" />
+          <Stat label="Expenses" value={data.items.length} sub="approved ones add to project cost in Profitability" />
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -162,10 +165,15 @@ export function ExpensesTab({ project }: { project: Project }) {
               <Td className="tabular-nums font-medium">{formatMoney(money(e.amount), e.currency)}</Td>
               <Td>
                 <Badge tone={TONE[e.status]}>{e.status}</Badge>
+                {e.status === "pending" && e.approval && e.approval.required > 1 && (
+                  <div className="mt-0.5 text-[11px] text-muted" title={e.approvalRule ? `Rule: ${e.approvalRule}` : undefined}>
+                    {e.approval.count}/{e.approval.required} approvals
+                  </div>
+                )}
               </Td>
               <Td>
                 <div className="flex justify-end gap-1">
-                  {data.canApprove && e.status === "pending" && !e.mine && (
+                  {data.canApprove && e.status === "pending" && !e.mine && !e.approvedByMe && (
                     <>
                       <Button size="sm" variant="accent" disabled={action.busy} onClick={() => decide(e, "approved")}>
                         Approve

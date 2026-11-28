@@ -1,7 +1,8 @@
 "use client";
 
+import { QuickAdd } from "@/components/quick-add";
 import { registerWorker } from "@/lib/push";
-import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, type LucideIcon } from "lucide-react";
+import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -200,6 +201,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   const currentProjectId = pathname.match(/^\/projects\/([a-f0-9]{24})/)?.[1];
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+
+  useEffect(() => {
+    if (external) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+      e.preventDefault();
+      setQuickAddOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [external]);
 
   const handleOpenCreateTask = () => {
     setCreateMenuOpen(false);
@@ -477,7 +492,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Menu className="size-4.5" />
             </button>
             <span className="hidden text-[13px] font-semibold text-foreground lg:inline">
-              {pathname === "/dashboard" ? "Home" : pathname.split("/")[1]?.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase())}
+              {[...primaryNavItems, ...adminNavItems].find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`))?.label ?? pathname.split("/")[1]?.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase())}
             </span>
           </div>
 
@@ -504,6 +519,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Header Right Actions */}
           <div className="flex items-center gap-1.5">
+            {!external && (
+              <button
+                onClick={() => setQuickAddOpen(true)}
+                className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-foreground shadow-xs transition-colors hover:border-accent hover:text-accent sm:flex"
+                title="Quick add a task (Q)"
+              >
+                <Zap className="size-3.5 text-accent" /> Quick add
+                <kbd className="rounded border border-border px-1 font-mono text-[10px] text-muted">Q</kbd>
+              </button>
+            )}
             {external && brand?.client && (
               <span className="mr-1 hidden max-w-44 truncate rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-muted sm:inline">
                 {brand.client.name}
@@ -534,6 +559,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Page Content */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-10 md:py-10">{children}</main>
       </div>
+
+      {!external && <QuickAdd open={quickAddOpen} onClose={() => setQuickAddOpen(false)} projectId={currentProjectId} />}
 
       {quickProject && (
         <CreateItemModal

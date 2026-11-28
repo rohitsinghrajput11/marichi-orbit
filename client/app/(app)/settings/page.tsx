@@ -1,6 +1,8 @@
 "use client";
 
 import { AppsSettings } from "@/components/settings/apps-settings";
+import { ApprovalRules } from "@/components/settings/approval-rules";
+import { BrandingSettings } from "@/components/settings/branding-settings";
 import { ChatSettings } from "@/components/settings/chat-settings";
 import { useState } from "react";
 import { QrCode } from "@/components/qr-code";
@@ -64,7 +66,7 @@ export default function SettingsPage() {
     { value: "security", label: "Security" },
     ...(!me?.user.isExternal ? [{ value: "apps", label: "Apps & calendar" }] : []),
     ...(can("org.settings.view") ? [{ value: "organization", label: "Organization" }] : []),
-    ...(can("org.settings.manage") ? [{ value: "integrations", label: "Integrations" }] : []),
+    ...(can("org.settings.manage") ? [{ value: "branding", label: "Branding" }, { value: "approvals", label: "Approval rules" }, { value: "integrations", label: "Integrations" }] : []),
   ];
   return (
     <div>
@@ -74,6 +76,8 @@ export default function SettingsPage() {
       {tab === "security" && <SecurityTab />}
       {tab === "apps" && <AppsSettings />}
       {tab === "organization" && can("org.settings.view") && <OrganizationTab />}
+      {tab === "branding" && can("org.settings.manage") && <BrandingSettings />}
+      {tab === "approvals" && can("org.settings.manage") && <ApprovalRules />}
       {tab === "integrations" && can("org.settings.manage") && <ChatSettings />}
     </div>
   );

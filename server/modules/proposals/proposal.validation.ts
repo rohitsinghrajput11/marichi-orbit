@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import { money } from "../../middleware/validate.middleware.js";
 
 const id = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -24,6 +24,8 @@ export const createSchema = z.object({
   endDate: z.coerce.date().optional(),
   validUntil: z.coerce.date().optional(),
   terms: z.string().max(5000).optional(),
+  contractText: z.string().max(50000).optional(),
+  requireSignature: z.boolean().optional(),
 });
 
 export const updateSchema = createSchema.partial();
@@ -34,6 +36,11 @@ export const sendSchema = z.object({ to: z.email().optional() });
 
 export const statusSchema = z.object({ status: z.enum(["draft", "declined"]) });
 
-export const acceptSchema = z.object({ name: z.string().min(2).max(120) });
+export const acceptSchema = z.object({
+  name: z.string().min(2).max(120),
+  email: z.email().optional(),
+  title: z.string().max(120).optional(),
+  agree: z.literal(true).optional(),
+});
 
 export const declineSchema = z.object({ reason: z.string().max(1000).optional() });

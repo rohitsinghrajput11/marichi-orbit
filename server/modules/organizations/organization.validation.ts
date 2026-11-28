@@ -4,6 +4,7 @@ export const updateOrganizationSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional(),
   logoUrl: z.url().optional(),
+  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #f06a6a").optional(),
   timeZone: z.string().max(60).optional(),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   workingDays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),

@@ -23,7 +23,7 @@ import { WorkItemDependency } from "../work-items/work-item-dependency.model.js"
 import { WorkItemHistory } from "../work-items/work-item-history.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { myWork, sanitizeWorkItem } from "../work-items/work-item.service.js";
-import { buildExport, type ExportFormat } from "./export.js";
+import { type ExportFormat, buildBrandedExport } from "./export.js";
 import { StatusReport } from "./status-report.model.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -434,7 +434,7 @@ export async function exportWorkItems(user: AuthUser, projectId: string, format:
     ...(internal ? [i.estimateHours, i.storyPoints, (i.labels ?? []).join(";"), ...fields.map((f) => i.customFields?.[f.key])] : []),
   ]);
   await auditExport(user, "work_items", rows.length, format, project._id);
-  return buildExport(format, `${project.code} work items`, headers, rows);
+  return buildBrandedExport(user.orgId, format, `${project.code} work items`, headers, rows);
 }
 
 export async function exportTimeLogs(user: AuthUser, projectId: string, query: any) {
@@ -447,7 +447,7 @@ export async function exportTimeLogs(user: AuthUser, projectId: string, query: a
   const logs = await TimeLog.find(filter).populate("userId", "name").populate("workItemId", "key").sort({ date: 1 }).lean();
   const rows = logs.map((l: any) => [day(l.date), l.userId?.name, l.workItemId?.key, l.hours, l.billable, l.status, l.description]);
   await auditExport(user, "time_logs", rows.length, query.format, project._id);
-  return buildExport(query.format, `${project.code} time logs`, ["date", "user", "workItem", "hours", "billable", "status", "description"], rows);
+  return buildBrandedExport(user.orgId, query.format, `${project.code} time logs`, ["date", "user", "workItem", "hours", "billable", "status", "description"], rows);
 }
 
 export async function exportAllTimeLogs(user: AuthUser, query: any) {
@@ -465,7 +465,7 @@ export async function exportAllTimeLogs(user: AuthUser, query: any) {
   const logs = await TimeLog.find(filter).populate("userId", "name email").populate("workItemId", "key title").populate("projectId", "code name").sort({ date: 1 }).limit(50000).lean();
   const rows = logs.map((l: any) => [day(l.date), l.userId?.name, l.userId?.email, l.projectId?.code, l.projectId?.name, l.workItemId?.key, l.workItemId?.title, l.hours, l.billable, l.status, l.description]);
   await auditExport(user, "time_logs_all", rows.length, query.format);
-  return buildExport(query.format, "Time logs", ["date", "person", "email", "projectCode", "project", "workItem", "task", "hours", "billable", "status", "description"], rows);
+  return buildBrandedExport(user.orgId, query.format, "Time logs", ["date", "person", "email", "projectCode", "project", "workItem", "task", "hours", "billable", "status", "description"], rows);
 }
 
 export async function exportPortfolio(user: AuthUser, query: any) {
@@ -473,14 +473,14 @@ export async function exportPortfolio(user: AuthUser, query: any) {
   await authorize(user, "report.export");
   const rows = data.projects.map((p) => [p.code, p.name, p.type, p.status, p.health, p.owner, p.projectManager, day(p.dueDate), p.progress.percent, p.progress.overdue]);
   await auditExport(user, "portfolio", rows.length, query.format);
-  return buildExport(query.format, "Portfolio", ["code", "name", "type", "status", "health", "owner", "projectManager", "dueDate", "percentComplete", "overdueItems"], rows);
+  return buildBrandedExport(user.orgId, query.format, "Portfolio", ["code", "name", "type", "status", "health", "owner", "projectManager", "dueDate", "percentComplete", "overdueItems"], rows);
 }
 
 export async function exportMyWork(user: AuthUser, format: ExportFormat) {
   const items = await myWork(user, {});
   const rows = items.map((i: any) => [i.key, i.title, i.project, i.type, i.status, i.priority, day(i.dueDate), i.overdue]);
   await auditExport(user, "my_work", rows.length, format);
-  return buildExport(format, "My work", ["key", "title", "project", "type", "status", "priority", "dueDate", "overdue"], rows);
+  return buildBrandedExport(user.orgId, format, "My work", ["key", "title", "project", "type", "status", "priority", "dueDate", "overdue"], rows);
 }
 
 export async function exportUsers(user: AuthUser, query: any) {
@@ -489,7 +489,7 @@ export async function exportUsers(user: AuthUser, query: any) {
   const headers = ["name", "email", "designation", "department", "status", "external", ...(showPhone ? ["phone"] : []), "lastLoginAt"];
   const rows = items.map((u: any) => [u.name, u.email, u.designation, u.department, u.status, u.isExternal, ...(showPhone ? [u.phone] : []), day(u.lastLoginAt)]);
   await auditExport(user, "users", rows.length, query.format);
-  return buildExport(query.format, "Users", headers, rows);
+  return buildBrandedExport(user.orgId, query.format, "Users", headers, rows);
 }
 
 export async function exportMilestones(user: AuthUser, projectId: string, format: ExportFormat) {
@@ -511,7 +511,7 @@ export async function exportMilestones(user: AuthUser, projectId: string, format
     ...(money ? [m.billingAmount] : []),
   ]);
   await auditExport(user, "milestones", rows.length, format, project._id);
-  return buildExport(format, `${project.code} milestones`, headers, rows);
+  return buildBrandedExport(user.orgId, format, `${project.code} milestones`, headers, rows);
 }
 
 function flatten(value: any, section: string, rows: any[][]) {
@@ -527,7 +527,7 @@ export async function exportFinancials(user: AuthUser, projectId: string, format
   await authorize(user, "report.export", { project });
   const rows = flatten(await getProjectBudget(user, projectId), "summary", []);
   await auditExport(user, "financial_summary", rows.length, format, project._id);
-  return buildExport(format, `${project.code} financial summary`, ["section", "metric", "value"], rows);
+  return buildBrandedExport(user.orgId, format, `${project.code} financial summary`, ["section", "metric", "value"], rows);
 }
 
 export async function exportInvoice(user: AuthUser, query: any) {
@@ -535,7 +535,7 @@ export async function exportInvoice(user: AuthUser, query: any) {
   const headers = ["client", "projectCode", "sowId", "date", "person", "designation", "workItem", "description", "hours", "rate", "amount", "currency"];
   const rows = data.rows.map((r: any) => headers.map((h) => r[h]));
   await auditExport(user, "invoice", rows.length, query.format);
-  return buildExport(query.format, `Invoice hours · ${data.client}`, headers, rows);
+  return buildBrandedExport(user.orgId, query.format, `Invoice hours · ${data.client}`, headers, rows);
 }
 
 export async function search(user: AuthUser, q: string) {

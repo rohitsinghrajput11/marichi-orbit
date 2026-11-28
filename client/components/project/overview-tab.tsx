@@ -6,7 +6,7 @@ import { ClientUpdatesCard } from "@/components/project/client-updates-card";
 import { useAuth } from "@/lib/auth";
 import { Badge, Card, ErrorText, Field, Input, Select, Spinner, Stat, formatDate, formatDateTime, formatMoney, labelize } from "@/components/ui";
 import { money } from "@/lib/api";
-import { WORK_ITEM_STATUSES, type Client, type CustomFieldDef, type Progress, type Project, type User } from "@/lib/types";
+import { WORK_ITEM_STATUSES, type CustomFieldDef, type Progress, type Project, type User } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 type Summary = {
@@ -114,7 +114,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 export function OverviewTab({ project }: { project: Project }) {
   const { data, error, loading } = useApi<Summary>(`/reports/projects/${project._id}/summary`);
-  const client = useApi<Client>(project.clientId ? `/clients/${project.clientId}` : null);
+
   const { me } = useAuth();
 
   if (loading) return <Spinner />;
@@ -154,7 +154,7 @@ export function OverviewTab({ project }: { project: Project }) {
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="p-4">
+        <Card className="h-fit p-4">
           <h3 className="mb-3 font-medium">Milestones</h3>
           {data.milestones.length === 0 ? (
             <p className="text-muted">No milestones yet.</p>
@@ -202,7 +202,7 @@ export function OverviewTab({ project }: { project: Project }) {
               <Detail label="Due date">{formatDate(project.dueDate)}</Detail>
               {project.type === "service" ? (
                 <>
-                  <Detail label="Client">{client.data?.name}</Detail>
+                  <Detail label="Client">{project.clientName}</Detail>
                   <Detail label="SOW">{sd?.sowId}</Detail>
                   <Detail label="Billing model">{sd?.billingModel && labelize(sd.billingModel)}</Detail>
                   {sd?.contractValue !== undefined && <Detail label="Contract value">{formatMoney(money(sd.contractValue), sd.currency ?? "USD")}</Detail>}

@@ -14,6 +14,9 @@ type View = {
   title: string;
   summary?: string;
   terms?: string;
+  contractText?: string;
+  requireSignature?: boolean;
+  signature?: { name: string; title?: string; signedAt: string; valid: boolean };
   currency: string;
   lines: { description: string; quantity: number; rate: string; amount: string }[];
   subtotal: string;
@@ -34,6 +37,8 @@ export function ProposalView() {
   const { data, error, loading, reload } = useApi<View>(token ? path : null);
   const [mode, setMode] = useState<"accept" | "decline" | null>(null);
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [title, setTitle] = useState("");
   const [reason, setReason] = useState("");
   const [agreed, setAgreed] = useState(false);
   const action = useAction();
@@ -124,8 +129,35 @@ export function ProposalView() {
           </Card>
         )}
 
+        {data.contractText && (
+          <Card className="p-5">
+            <div className="mb-2 text-sm font-semibold">Contract / statement of work</div>
+            <div className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl bg-surface-2/50 p-4 text-sm leading-relaxed">{data.contractText}</div>
+          </Card>
+        )}
+
         <Card className="p-5">
-          {data.status === "accepted" ? (
+          {data.status === "accepted" && data.signature ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-300">
+                <CheckCircle2 className="size-5" />
+                <span className="font-semibold">Signed electronically</span>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <div className="font-serif text-3xl italic">{data.signature.name}</div>
+                <div className="mt-1 border-t border-border pt-1.5 text-xs text-muted">
+                  {data.signature.name}
+                  {data.signature.title ? `, ${data.signature.title}` : ""} · {new Date(data.signature.signedAt).toLocaleString()}
+                </div>
+              </div>
+              <p className={data.signature.valid ? "text-xs text-muted" : "text-xs font-semibold text-danger"}>
+                {data.signature.valid ? "✓ Document unchanged since it was signed." : "Warning: this document was changed after it was signed."}
+              </p>
+              <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => action.run(() => download(`${path}/signed-pdf`, `${data.number}-signed.pdf`))}>
+                <Download className="size-3.5" /> Download signed copy
+              </Button>
+            </div>
+          ) : data.status === "accepted" ? (
             <div className="flex items-center gap-3 text-emerald-600 dark:text-emerald-300">
               <CheckCircle2 className="size-6" />
               <div>
@@ -145,25 +177,46 @@ export function ProposalView() {
               onSubmit={(e) => {
                 e.preventDefault();
                 action.run(async () => {
-                  await api(`${path}/accept`, { body: { name } });
+                  await api(`${path}/accept`, { body: data.requireSignature ? { name, email, title: title || undefined, agree: true } : { name } });
                   await reload();
                 });
               }}
             >
-              <Field label="Your full name">
-                <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} autoFocus />
-              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Your full name">
+                  <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} autoFocus />
+                </Field>
+                {data.requireSignature && (
+                  <Field label="Your email">
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </Field>
+                )}
+                {data.requireSignature && (
+                  <Field label="Job title (optional)">
+                    <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+                  </Field>
+                )}
+              </div>
+              {data.requireSignature && name.trim().length > 1 && (
+                <div className="rounded-xl border border-dashed border-border p-4">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-muted">Your signature</div>
+                  <div className="mt-1 font-serif text-3xl italic">{name}</div>
+                </div>
+              )}
               <label className="flex cursor-pointer items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                <span>I accept this proposal for a total of {fmt(data.total)} on behalf of {data.to.name}.</span>
+                <span>
+                  I accept this proposal{data.contractText ? " and the contract above" : ""} for a total of {fmt(data.total)} on behalf of {data.to.name}.
+                  {data.requireSignature && " I agree to sign electronically, and my typed name is my signature. The time, my IP address and a fingerprint of this document will be recorded."}
+                </span>
               </label>
               <ErrorText error={action.error} />
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="secondary" onClick={() => setMode(null)}>
                   Back
                 </Button>
-                <Button variant="accent" disabled={action.busy || !agreed || name.trim().length < 2}>
-                  {action.busy ? "Accepting…" : "Accept proposal"}
+                <Button variant="accent" disabled={action.busy || !agreed || name.trim().length < 2 || (!!data.requireSignature && !email)}>
+                  {action.busy ? "Signing…" : data.requireSignature ? "Sign & accept" : "Accept proposal"}
                 </Button>
               </div>
             </form>

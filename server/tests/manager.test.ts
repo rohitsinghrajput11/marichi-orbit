@@ -96,7 +96,7 @@ describe("invoices", () => {
 
 describe("insights", () => {
   it("shows workload per person per week from estimates", async () => {
-    const due = new Date(Date.now() + 2 * 86400000);
+    const due = new Date(Date.now() + 60000);
     await WorkItem.create({ key: `${project.code}-50`, title: "Big job", type: "task", orgId: org._id, projectId: project._id, assigneeId: dev._id, estimateHours: 60, dueDate: due });
     await WorkItem.create({ key: `${project.code}-51`, title: "No estimate", type: "task", orgId: org._id, projectId: project._id, assigneeId: dev._id, dueDate: due });
     const res = await api().get("/api/v1/insights/workload?weeks=2").set("Authorization", pmAuth);

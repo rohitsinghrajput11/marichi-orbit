@@ -704,7 +704,7 @@ export default function DashboardPage() {
             <p className="mt-3 max-w-lg text-sm leading-6 text-white/65">Here&apos;s what&apos;s happening across your work today.</p>
             <div className="mt-6 flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#fbe2e7] px-4 py-2 text-[12.5px] font-semibold text-[#901f37]">
-                {data.myWork.open} open tasks
+                {data.myWork.open} open task{data.myWork.open === 1 ? "" : "s"}
               </span>
               <span className="rounded-full bg-white/[0.08] px-4 py-2 text-[12.5px] font-semibold text-white/85">
                 {data.portfolio?.total ?? data.projects?.length ?? data.managedProjects?.length ?? 0} active projects

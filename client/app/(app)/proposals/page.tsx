@@ -27,6 +27,9 @@ type Proposal = {
   endDate?: string;
   validUntil?: string;
   terms?: string;
+  contractText?: string;
+  requireSignature?: boolean;
+  signature?: { name: string; email: string; title?: string; signedAt: string; ip?: string };
   status: "draft" | "sent" | "accepted" | "declined" | "expired";
   viewedAt?: string;
   acceptedByName?: string;
@@ -58,6 +61,8 @@ function Editor({ proposal, onClose, onSaved }: { proposal?: Proposal; onClose: 
     endDate: proposal?.endDate?.slice(0, 10) ?? "",
     validUntil: proposal?.validUntil?.slice(0, 10) ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
     terms: proposal?.terms ?? "",
+    contractText: proposal?.contractText ?? "",
+    requireSignature: proposal?.requireSignature !== false,
   }));
   const [lines, setLines] = useState<Line[]>(proposal?.lines.map((l) => ({ description: l.description, quantity: l.quantity, rate: l.rate, milestone: l.milestone })) ?? [{ description: "", quantity: 1, rate: "", milestone: false }]);
   const { busy, error, run } = useAction();
@@ -81,6 +86,8 @@ function Editor({ proposal, onClose, onSaved }: { proposal?: Proposal; onClose: 
         endDate: form.endDate || undefined,
         validUntil: form.validUntil || undefined,
         terms: form.terms || undefined,
+        contractText: form.contractText || undefined,
+        requireSignature: form.requireSignature,
         lines: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity), rate: String(l.rate), milestone: !!l.milestone })),
       };
       if (proposal) await api(`/proposals/${proposal._id}`, { method: "PATCH", body });
@@ -181,6 +188,16 @@ function Editor({ proposal, onClose, onSaved }: { proposal?: Proposal; onClose: 
         <Field label="Terms (optional)">
           <Textarea rows={2} value={form.terms} onChange={set("terms")} placeholder="Payment terms, assumptions, exclusions…" />
         </Field>
+        <Field label="Contract / statement of work (optional)" hint="Shown to the client before they sign and included in the signed PDF">
+          <Textarea rows={6} value={form.contractText} onChange={set("contractText")} placeholder={"1. Scope of work…\n2. Deliverables and acceptance…\n3. Payment terms…\n4. Confidentiality…"} />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={form.requireSignature} onChange={(e) => setForm({ ...form, requireSignature: e.target.checked })} />
+          <span>
+            Require an e-signature
+            <span className="block text-xs text-muted">The client types their name, email and agrees to sign. We record the time, IP address and a fingerprint of the exact document, and email both sides a signed PDF.</span>
+          </span>
+        </label>
         <ErrorText error={error} />
         <div className="flex justify-end gap-2 border-t border-border pt-3">
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -232,7 +249,7 @@ export default function ProposalsPage() {
       />
       {rows.length > 0 && (
         <p className="text-xs text-muted">
-          {open.length} waiting for an answer ({formatMoney(open.reduce((s, p) => s + (money(p.subtotal) ?? 0), 0), open[0]?.currency ?? "INR")}) · {won.length} won ({formatMoney(won.reduce((s, p) => s + (money(p.subtotal) ?? 0), 0), won[0]?.currency ?? "INR")})
+          {open.length} waiting for an answer ({formatMoney(open.reduce((s, p) => s + (money(p.total) ?? 0), 0), open[0]?.currency ?? "INR")}) · {won.length} won ({formatMoney(won.reduce((s, p) => s + (money(p.total) ?? 0), 0), won[0]?.currency ?? "INR")})
         </p>
       )}
       <ErrorText error={error ?? action.error} />
@@ -263,13 +280,24 @@ export default function ProposalsPage() {
               <Td className="whitespace-nowrap text-xs">{formatDate(p.validUntil)}</Td>
               <Td>
                 <Badge tone={TONE[p.status]}>{p.status}</Badge>
-                {p.acceptedByName && <div className="mt-0.5 text-[11px] text-muted">by {p.acceptedByName}</div>}
+                {p.signature ? (
+                  <div className="mt-0.5 text-[11px] text-muted" title={`${p.signature.email}${p.signature.ip ? ` · IP ${p.signature.ip}` : ""}`}>
+                    ✍️ signed by {p.signature.name}
+                  </div>
+                ) : (
+                  p.acceptedByName && <div className="mt-0.5 text-[11px] text-muted">by {p.acceptedByName}</div>
+                )}
               </Td>
               <Td>
                 <div className="flex justify-end gap-1">
                   <Button size="sm" variant="ghost" title="Download PDF" onClick={() => action.run(() => download(`/proposals/${p._id}/pdf`, `${p.number}.pdf`))}>
                     <Download className="size-3.5" />
                   </Button>
+                  {p.signature && (
+                    <Button size="sm" variant="secondary" title="Signed copy with certificate" onClick={() => action.run(() => download(`/proposals/${p._id}/signed-pdf`, `${p.number}-signed.pdf`))}>
+                      <FileSignature className="size-3.5" /> Signed PDF
+                    </Button>
+                  )}
                   {["draft", "sent", "expired"].includes(p.status) && (
                     <>
                       <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>

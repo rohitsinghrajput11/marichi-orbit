@@ -13,6 +13,7 @@ router.post("/invoices/from-milestones", requireAuth, validate(schema.fromMilest
 router.post("/invoices/from-hours", requireAuth, validate(schema.fromHoursSchema), controller.fromHours);
 router.get("/invoices/:invoiceId", requireAuth, controller.get);
 router.get("/invoices/:invoiceId/pdf", requireAuth, controller.pdf);
+router.post("/invoices/:invoiceId/approve", requireAuth, controller.approve);
 router.post("/invoices/:invoiceId/status", requireAuth, validate(schema.statusSchema), controller.setStatus);
 router.post("/invoices/:invoiceId/email", requireAuth, validate(schema.emailSchema), controller.email);
 

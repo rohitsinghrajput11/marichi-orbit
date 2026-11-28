@@ -14,6 +14,8 @@ type Invoice = {
   source: "milestones" | "hours";
   currency: string;
   total: string;
+  approval?: { count: number; required: number; remaining: number; complete: boolean };
+  approvalRule?: string;
   issueDate: string;
   dueDate: string;
   clientId?: { _id: string; name: string };
@@ -250,6 +252,11 @@ export function InvoicesTab() {
               <Td className="tabular-nums font-medium">{formatMoney(money(inv.total), inv.currency)}</Td>
               <Td>
                 <Badge tone={TONE[inv.status]}>{inv.status}</Badge>
+                {inv.status === "draft" && inv.approval && inv.approval.required > 0 && (
+                  <div className={`mt-0.5 text-[11px] ${inv.approval.complete ? "text-emerald-600 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`} title={inv.approvalRule ? `Rule: ${inv.approvalRule}` : undefined}>
+                    {inv.approval.complete ? "✓ approved" : `needs approval ${inv.approval.count}/${inv.approval.required}`}
+                  </div>
+                )}
               </Td>
               <Td>
                 <div className="flex justify-end gap-1">
@@ -259,6 +266,11 @@ export function InvoicesTab() {
                   {inv.status !== "void" && inv.status !== "paid" && (
                     <Button size="sm" variant="ghost" title="Email to client" disabled={action.busy} onClick={() => emailTo(inv)}>
                       <Mail className="size-3.5" />
+                    </Button>
+                  )}
+                  {inv.status === "draft" && inv.approval && !inv.approval.complete && (
+                    <Button size="sm" variant="accent" disabled={action.busy} onClick={() => act(inv, "approve", {}, `${inv.number} approved`)}>
+                      Approve
                     </Button>
                   )}
                   {(inv.status === "draft" || inv.status === "sent") && (

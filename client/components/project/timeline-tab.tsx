@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { Card, Empty, ErrorText, Select, Spinner, cn, formatDate } from "@/components/ui";
+import { Card, Empty, ErrorText, Select, Spinner, cn, formatDate, localToday } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Project } from "@/lib/types";
@@ -127,7 +127,7 @@ export function TimelineTab({ project }: { project: Project }) {
     months.push({ label: d.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" }), left: x(t), width: x(stop) - x(t) });
     t = stop;
   }
-  const today = utc(new Date().toISOString());
+  const today = utc(localToday());
   const total = days * width;
 
   return (

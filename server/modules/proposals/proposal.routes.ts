@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { requireAuth } from "../../middleware/auth.middleware.js";
 import { validate } from "../../middleware/validate.middleware.js";
@@ -11,6 +11,7 @@ export const publicProposalRoutes = Router();
 
 publicProposalRoutes.get("/proposals/:token", limiter, controller.publicView);
 publicProposalRoutes.get("/proposals/:token/pdf", limiter, controller.publicPdf);
+publicProposalRoutes.get("/proposals/:token/signed-pdf", limiter, controller.publicSignedPdf);
 publicProposalRoutes.post("/proposals/:token/accept", limiter, validate(schema.acceptSchema), controller.accept);
 publicProposalRoutes.post("/proposals/:token/decline", limiter, validate(schema.declineSchema), controller.decline);
 
@@ -27,5 +28,6 @@ router.post("/:proposalId/send", validate(schema.sendSchema), controller.send);
 router.post("/:proposalId/status", validate(schema.statusSchema), controller.setStatus);
 router.post("/:proposalId/convert", controller.convert);
 router.get("/:proposalId/pdf", controller.download);
+router.get("/:proposalId/signed-pdf", controller.signedPdf);
 
 export default router;

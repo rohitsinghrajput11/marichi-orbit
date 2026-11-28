@@ -18,6 +18,12 @@ const organizationSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String },
     logoUrl: { type: String },
+    brandColor: { type: String },
+    logo: {
+      data: { type: Buffer, select: false },
+      contentType: { type: String },
+      updatedAt: { type: Date },
+    },
     timeZone: { type: String, default: "Asia/Kolkata" },
     currency: { type: String, default: "INR", uppercase: true },
     workingDays: { type: [Number], default: [1, 2, 3, 4, 5] },

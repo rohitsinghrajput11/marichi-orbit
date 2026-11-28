@@ -10,6 +10,7 @@ import { createClient } from "../clients/client.service.js";
 import { Milestone } from "../milestones/milestone.model.js";
 import { deliverEmail } from "../notifications/mailer.js";
 import { notify } from "../notifications/notification.service.js";
+import { branding, tint } from "../organizations/branding.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { createProject } from "../projects/project.service.js";
 import { fromPaise, toPaise } from "../rate-cards/rate-card.service.js";
@@ -109,7 +110,7 @@ export async function updateProposal(user: AuthUser, id: string, data: any) {
   if (!["draft", "sent"].includes(proposal.status)) throw new HttpError(422, `A ${proposal.status} proposal cannot be edited`);
   const merged = { ...proposal.toObject(), ...data };
   await validate(user, { ...merged, workspaceId: merged.workspaceId.toString(), clientId: merged.clientId?.toString() });
-  for (const f of ["title", "summary", "workspaceId", "billingModel", "currency", "startDate", "endDate", "validUntil", "terms"]) if (data[f] !== undefined) proposal.set(f, data[f]);
+  for (const f of ["title", "summary", "workspaceId", "billingModel", "currency", "startDate", "endDate", "validUntil", "terms", "contractText", "requireSignature"]) if (data[f] !== undefined) proposal.set(f, data[f]);
   if (data.clientId !== undefined) proposal.set("clientId", data.clientId || undefined);
   if (data.prospect !== undefined) proposal.set("prospect", data.prospect);
   if (data.lines || data.taxPercent !== undefined) {
@@ -187,6 +188,9 @@ export async function publicView(token: string) {
     title: p.title,
     summary: p.summary,
     terms: p.terms,
+    contractText: p.contractText,
+    requireSignature: p.requireSignature !== false,
+    signature: p.signature?.signedAt ? { name: p.signature.name, title: p.signature.title, signedAt: p.signature.signedAt, valid: documentHash(p) === p.signature.documentHash } : undefined,
     currency: p.currency,
     lines: p.lines.map((l: any) => ({ description: l.description, quantity: l.quantity, rate: l.rate, amount: l.amount })),
     subtotal: p.subtotal,
@@ -244,14 +248,48 @@ export async function convert(proposal: any) {
   return project;
 }
 
-export async function accept(token: string, data: { name: string }) {
+export function documentHash(p: any) {
+  const m = (v: any) => (v === undefined || v === null ? null : v.toString());
+  const canonical = JSON.stringify({
+    number: p.number,
+    title: p.title,
+    summary: p.summary ?? null,
+    currency: p.currency,
+    lines: (p.lines ?? []).map((l: any) => [l.description, l.quantity, m(l.rate), m(l.amount), !!l.milestone]),
+    subtotal: m(p.subtotal),
+    taxPercent: p.taxPercent,
+    total: m(p.total),
+    startDate: p.startDate ? new Date(p.startDate).toISOString() : null,
+    endDate: p.endDate ? new Date(p.endDate).toISOString() : null,
+    terms: p.terms ?? null,
+    contractText: p.contractText ?? null,
+  });
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+export async function accept(token: string, data: { name: string; email?: string; title?: string; agree?: boolean }, meta: { ip?: string; userAgent?: string } = {}) {
   const proposal = await byToken(token);
+  if (proposal.requireSignature !== false) {
+    if (!data.email) throw new HttpError(400, "Enter your email to sign");
+    if (data.agree !== true) throw new HttpError(400, "Tick the box to agree to sign electronically");
+  }
   if (proposal.status === "accepted") throw new HttpError(409, "This proposal was already accepted");
   if (proposal.status !== "sent") throw new HttpError(422, `This proposal is ${proposal.status}`);
   if (proposal.validUntil && proposal.validUntil < new Date(new Date().setUTCHours(0, 0, 0, 0))) throw new HttpError(422, "This proposal has expired. Please ask for an updated one");
-  const claimed = await Proposal.findOneAndUpdate({ _id: proposal._id, status: "sent" }, { status: "accepted", acceptedAt: new Date(), acceptedByName: data.name }, { returnDocument: "after" });
+  const signedAt = new Date();
+  const signature = proposal.requireSignature !== false ? { name: data.name, email: data.email!.toLowerCase(), title: data.title, signedAt, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300), documentHash: documentHash(proposal.toObject()) } : undefined;
+  const claimed = await Proposal.findOneAndUpdate({ _id: proposal._id, status: "sent" }, { status: "accepted", acceptedAt: signedAt, acceptedByName: data.name, ...(signature ? { signature } : {}) }, { returnDocument: "after" });
   if (!claimed) throw new HttpError(409, "This proposal was already answered");
-  await recordAudit({ orgId: claimed.orgId, action: "proposal.accepted", entityType: "Proposal", entityId: claimed._id, metadata: { by: data.name } });
+  await recordAudit({ orgId: claimed.orgId, action: signature ? "proposal.signed" : "proposal.accepted", entityType: "Proposal", entityId: claimed._id, metadata: { by: data.name, email: signature?.email, hash: signature?.documentHash }, ip: meta.ip });
+  if (signature) {
+    const signed = await renderPdf(claimed);
+    const creator = await User.findById(claimed.createdBy).select("email").lean();
+    const subject = `Signed: ${claimed.number} ${claimed.title}`;
+    const body = `${claimed.number} "${claimed.title}" was signed electronically by ${signature.name} (${signature.email}) on ${signedAt.toISOString().replace("T", " ").slice(0, 19)} UTC.\n\nThe signed copy with the signature certificate is attached.\nDocument fingerprint (SHA-256): ${signature.documentHash}`;
+    const files = [{ filename: `${claimed.number}-signed.pdf`, content: signed, contentType: "application/pdf" }];
+    await deliverEmail(signature.email, subject, body, files).catch(() => null);
+    if (creator?.email && creator.email !== signature.email) await deliverEmail(creator.email, subject, body, files).catch(() => null);
+  }
   let project: any = null;
   let problem: string | undefined;
   try {
@@ -308,6 +346,7 @@ export async function deleteProposal(user: AuthUser, id: string) {
 export async function renderPdf(doc: any) {
   const p: any = present(typeof doc.toObject === "function" ? doc.toObject() : doc);
   const [org, client] = await Promise.all([Organization.findById(p.orgId).lean(), p.clientId ? Client.findById(p.clientId?._id ?? p.clientId).lean() : null]);
+  const brand = await branding(p.orgId);
   const fmt = (v: any) => `${p.currency} ${Number(v ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const day = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : "");
   return new Promise<Buffer>((resolve, reject) => {
@@ -318,10 +357,19 @@ export async function renderPdf(doc: any) {
     pdf.on("error", reject);
     const left = 48;
     const width = pdf.page.width - 96;
-    pdf.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "", left, 48);
+    if (brand.logo) {
+      try {
+        pdf.image(brand.logo, left, 40, { fit: [150, 46] });
+        pdf.font("Helvetica-Bold").fontSize(11).fillColor("#151617").text(org?.name ?? "", left, 92);
+      } catch {
+        pdf.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "", left, 48);
+      }
+    } else {
+      pdf.font("Helvetica-Bold").fontSize(20).fillColor("#151617").text(org?.name ?? "", left, 48);
+    }
     pdf.font("Helvetica").fontSize(9).fillColor("#555555");
     if (org?.invoiceDetails?.address) pdf.text(org.invoiceDetails.address, { width: 260 });
-    pdf.font("Helvetica-Bold").fontSize(22).fillColor("#f06a6a").text("PROPOSAL", left, 48, { width, align: "right" });
+    pdf.font("Helvetica-Bold").fontSize(22).fillColor(brand.color).text("PROPOSAL", left, 48, { width, align: "right" });
     pdf.font("Helvetica").fontSize(9).fillColor("#151617").text(`No: ${p.number}`, left, 78, { width, align: "right" });
     pdf.text(`Date: ${day(p.createdAt)}`, { width, align: "right" });
     if (p.validUntil) pdf.text(`Valid until: ${day(p.validUntil)}`, { width, align: "right" });
@@ -334,7 +382,7 @@ export async function renderPdf(doc: any) {
     if (p.startDate || p.endDate) pdf.moveDown(0.5).fontSize(9).fillColor("#555555").text(`Timeline: ${day(p.startDate) || "TBD"} to ${day(p.endDate) || "TBD"}`);
     y = pdf.y + 16;
     const cols = [width * 0.52, width * 0.12, width * 0.18, width * 0.18];
-    pdf.rect(left, y, width, 22).fill("#151617");
+    pdf.rect(left, y, width, 22).fill(brand.color);
     let x = left;
     pdf.font("Helvetica-Bold").fontSize(9).fillColor("#ffffff");
     ["Item", "Qty", "Rate", "Amount"].forEach((h, i) => {
@@ -368,6 +416,38 @@ export async function renderPdf(doc: any) {
       pdf.moveDown(2).font("Helvetica-Bold").fontSize(9).fillColor("#151617").text("Terms", left);
       pdf.font("Helvetica").fillColor("#555555").text(p.terms, { width });
     }
+    if (p.contractText) {
+      pdf.addPage();
+      pdf.font("Helvetica-Bold").fontSize(15).fillColor(brand.color).text("Contract / Statement of work", left, 48);
+      pdf.moveDown(0.6).font("Helvetica").fontSize(10).fillColor("#222222").text(p.contractText, { width, lineGap: 2 });
+    }
+    const sig = p.signature;
+    if (sig?.signedAt) {
+      pdf.addPage();
+      pdf.font("Helvetica-Bold").fontSize(15).fillColor(brand.color).text("Signature certificate", left, 48);
+      pdf.moveDown(0.3).font("Helvetica").fontSize(9).fillColor("#555555").text(`${p.number} · ${p.title}`, { width });
+      let sy = pdf.y + 24;
+      pdf.rect(left, sy, width, 110).lineWidth(1).strokeColor(tint(brand.color, 0.5)).stroke();
+      pdf.font("Times-Italic").fontSize(30).fillColor("#151617").text(sig.name, left + 18, sy + 18, { width: width - 36 });
+      pdf.moveTo(left + 18, sy + 62).lineTo(left + width - 18, sy + 62).lineWidth(0.6).strokeColor("#999999").stroke();
+      pdf.font("Helvetica").fontSize(9).fillColor("#333333").text(`${sig.name}${sig.title ? `, ${sig.title}` : ""}${p.to ? "" : ""}`, left + 18, sy + 70);
+      pdf.text(`Signed electronically on ${new Date(sig.signedAt).toISOString().replace("T", " ").slice(0, 19)} UTC`, left + 18, sy + 84);
+      sy += 132;
+      const rows: [string, string][] = [
+        ["Signer email", sig.email ?? ""],
+        ["IP address", sig.ip ?? "unknown"],
+        ["Device", (sig.userAgent ?? "unknown").slice(0, 120)],
+        ["Method", "Typed name with consent checkbox on a unique, private link"],
+        ["Document fingerprint (SHA-256)", sig.documentHash ?? ""],
+        ["Integrity check", documentHash(p) === sig.documentHash ? "Document unchanged since signing" : "WARNING: document changed after signing"],
+      ];
+      for (const [label, value] of rows) {
+        pdf.font("Helvetica-Bold").fontSize(8.5).fillColor("#555555").text(label, left, sy, { width: 150 });
+        pdf.font("Helvetica").fontSize(8.5).fillColor("#151617").text(value, left + 160, sy, { width: width - 160 });
+        sy = Math.max(pdf.y, sy + 12) + 6;
+      }
+      pdf.moveDown(2).font("Helvetica").fontSize(8).fillColor("#888888").text("The signer agreed to sign this document electronically. This certificate records who signed, when, from where, and a fingerprint of the exact proposal content they accepted.", left, pdf.y, { width });
+    }
     pdf.end();
   });
 }
@@ -375,6 +455,18 @@ export async function renderPdf(doc: any) {
 export async function proposalPdf(user: AuthUser, id: string) {
   const proposal = await load(user, id);
   return { number: proposal.number, buffer: await renderPdf(proposal) };
+}
+
+export async function signedPdf(user: AuthUser, id: string) {
+  const proposal = await load(user, id);
+  if (!proposal.signature?.signedAt) throw new HttpError(404, "This proposal has not been signed");
+  return { number: `${proposal.number}-signed`, buffer: await renderPdf(proposal) };
+}
+
+export async function publicSignedPdf(token: string) {
+  const proposal = await byToken(token);
+  if (!proposal.signature?.signedAt) throw new HttpError(404, "This proposal has not been signed");
+  return { number: `${proposal.number}-signed`, buffer: await renderPdf(proposal) };
 }
 
 export async function publicPdf(token: string) {

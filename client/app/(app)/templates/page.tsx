@@ -2,7 +2,8 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, labelize } from "@/components/ui";
+import { TaskTemplateList } from "@/components/task-templates";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Td, Textarea, labelize } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -281,6 +282,7 @@ export default function TemplatesPage() {
   const { data, error, loading, reload } = useApi<Template[]>("/templates", { projectType, status });
   const [viewing, setViewing] = useState<Template | null>(null);
   const [mode, setMode] = useState<"new" | "from-project" | null>(null);
+  const [tab, setTab] = useState("projects");
 
   const done = () => {
     setMode(null);
@@ -291,8 +293,9 @@ export default function TemplatesPage() {
     <div>
       <PageHeader
         title="Templates"
-        description="Reusable milestone and work item structures for new projects."
+        description="Reusable project structures, and task checklists you can add to any project."
         actions={
+          tab === "projects" &&
           can("template.manage") && (
             <>
               <Button variant="secondary" onClick={() => setMode("from-project")}>
@@ -303,6 +306,11 @@ export default function TemplatesPage() {
           )
         }
       />
+      <Tabs tabs={[{ value: "projects", label: "Project templates" }, { value: "tasks", label: "Task templates" }]} value={tab} onChange={setTab} />
+      {tab === "tasks" ? (
+        <TaskTemplateList />
+      ) : (
+      <>
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={projectType} onChange={(e) => setProjectType(e.target.value)} placeholder="All types" options={["product", "service"]} className="w-40" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} options={["active", "archived"]} className="w-40" />
@@ -331,6 +339,8 @@ export default function TemplatesPage() {
             </tr>
           ))}
         </Table>
+      )}
+      </>
       )}
 
       <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name ?? "Template"} wide>

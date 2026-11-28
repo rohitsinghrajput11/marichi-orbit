@@ -305,6 +305,16 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
 
   const external = !!me?.user.isExternal;
   const archived = !!item.archivedAt;
+  const readOnly = archived || (external && item.type !== "client_request");
+  const awaitingClient = external && item.type === "deliverable" && item.status === "submitted_to_client";
+  const decide = (decision: "accepted" | "rejected") => {
+    const reason = decision === "rejected" ? prompt("What needs to change?") : undefined;
+    if (decision === "rejected" && !reason?.trim()) return;
+    action.run(async () => {
+      await api(`/deliverables/${id}/decision`, { body: { decision, reason: reason?.trim() || undefined } });
+      await Promise.all([reload(), reviews.reload()]);
+    });
+  };
   const watching = !!item.watcherIds?.some((w) => w === me?.user._id);
   const childTypes = CHILD_TYPES[item.type] ?? [];
 
@@ -364,7 +374,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
 
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <EditableTitle key={item.title} value={item.title} disabled={archived} onSave={(title) => save({ title })} />
+          <EditableTitle key={item.title} value={item.title} disabled={readOnly} onSave={(title) => save({ title })} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge tone="blue">{labelize(item.type)}</Badge>
             <Badge>{item.status}</Badge>
@@ -375,7 +385,17 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
         <div className="relative flex flex-wrap items-center gap-2">
-          {!archived && (
+          {awaitingClient && (
+            <>
+              <Button variant="secondary" disabled={action.busy} onClick={() => decide("rejected")}>
+                Request changes
+              </Button>
+              <Button variant="accent" disabled={action.busy} onClick={() => decide("accepted")}>
+                <Check className="size-4" /> Approve
+              </Button>
+            </>
+          )}
+          {!readOnly && (
             <Button
               variant={["done", "accepted"].includes(item.status) ? "secondary" : "accent"}
               onClick={() => (["done", "accepted"].includes(item.status) ? save({ status: "todo" }) : item.clientId ? setCompleting(true) : save({ status: "done" }))}
@@ -430,7 +450,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           <Card className="p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-medium">Description</h3>
-              {!editingDescription && !archived && (
+              {!editingDescription && !readOnly && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -469,12 +489,14 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
             )}
           </Card>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <ChecklistBox title="Acceptance criteria" items={item.acceptanceCriteria ?? []} disabled={archived || action.busy} onSave={(acceptanceCriteria) => save({ acceptanceCriteria })} />
-            <ChecklistBox title="Checklist" items={item.checklist ?? []} disabled={archived || action.busy} onSave={(checklist) => save({ checklist })} />
-          </div>
+          {(!readOnly || !!item.acceptanceCriteria?.length || !!item.checklist?.length) && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <ChecklistBox title="Acceptance criteria" items={item.acceptanceCriteria ?? []} readOnly={readOnly} disabled={readOnly || action.busy} onSave={(acceptanceCriteria) => save({ acceptanceCriteria })} />
+              <ChecklistBox title="Checklist" items={item.checklist ?? []} readOnly={readOnly} disabled={readOnly || action.busy} onSave={(checklist) => save({ checklist })} />
+            </div>
+          )}
 
-          <Children item={item} childTypes={archived ? [] : childTypes} onCreated={reload} />
+          <Children item={item} childTypes={readOnly ? [] : childTypes} onCreated={reload} />
 
           {!external && <Dependencies item={item} disabled={archived} onChange={reload} />}
 
@@ -498,7 +520,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
 
-        <Sidebar key={item.updatedAt} item={item} people={people} clients={clients.data ?? []} external={external} disabled={archived || action.busy} onSave={save} onBlock={() => setBlocking(true)} onComplete={() => setCompleting(true)} />
+        <Sidebar key={item.updatedAt} item={item} people={people} clients={clients.data ?? []} external={external} disabled={readOnly || action.busy} onSave={save} onBlock={() => setBlocking(true)} onComplete={() => setCompleting(true)} />
       </div>
 
       <BlockedModal
@@ -635,7 +657,7 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, o
         </Field>
       </div>
       {!external && item.type !== "deliverable" && item.type !== "client_request" && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className={item.recurrence ? "grid grid-cols-2 gap-3" : ""}>
           <Field label="Repeat" hint={item.recurrence ? "Next one is created when this is done" : undefined}>
             <Select
               value={item.recurrence?.frequency ?? ""}
@@ -738,7 +760,7 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, o
   );
 }
 
-function ChecklistBox({ title, items, onSave, disabled }: { title: string; items: CheckItem[]; onSave: (items: CheckItem[]) => void; disabled?: boolean }) {
+function ChecklistBox({ title, items, onSave, disabled, readOnly }: { title: string; items: CheckItem[]; onSave: (items: CheckItem[]) => void; disabled?: boolean; readOnly?: boolean }) {
   const [text, setText] = useState("");
   const plain = items.map((i) => ({ text: i.text, done: i.done }));
   const done = plain.filter((i) => i.done).length;
@@ -766,6 +788,7 @@ function ChecklistBox({ title, items, onSave, disabled }: { title: string; items
         ))}
       </ul>
       {plain.length === 0 && <p className="text-muted">Nothing added yet.</p>}
+      {!readOnly && (
       <form
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
@@ -780,6 +803,7 @@ function ChecklistBox({ title, items, onSave, disabled }: { title: string; items
           Add
         </Button>
       </form>
+      )}
     </Card>
   );
 }

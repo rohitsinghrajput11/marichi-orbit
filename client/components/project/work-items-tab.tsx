@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
 import { ExportMenu } from "@/components/export-menu";
 import { ExportButton, ImportModal } from "@/components/import-modal";
+import { ApplyTemplateModal, SaveAsTemplateModal } from "@/components/task-templates";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
@@ -110,6 +111,8 @@ export function WorkItemsTab({ project }: { project: Project }) {
   const [creating, setCreating] = useState(false);
   const [bulkAdding, setBulkAdding] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [usingTemplate, setUsingTemplate] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [savingView, setSavingView] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const bulk = useAction();
@@ -379,6 +382,9 @@ export function WorkItemsTab({ project }: { project: Project }) {
             <ExportMenu path={`/reports/projects/${project._id}/work-items/export`} fileName={`${project.code}-work-items`} />
           )}
           <ExportButton kind="tasks" projectId={project._id} label="Excel" />
+          <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setUsingTemplate(true)}>
+            Use template
+          </Button>
           <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setSheetOpen(true)}>
             Upload sheet
           </Button>
@@ -449,6 +455,9 @@ export function WorkItemsTab({ project }: { project: Project }) {
               <Select className="w-40" value={changes.milestoneId} onChange={setChange("milestoneId")} options={[{ value: "none", label: "No milestone" }, ...milestoneOptions]} placeholder="Milestone…" />
               <Button size="sm" onClick={applyBulk} disabled={!hasChanges || bulk.busy}>
                 {bulk.busy ? "Applying…" : "Apply"}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setSavingTemplate(true)}>
+                Save as template
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
                 Clear
@@ -528,6 +537,28 @@ export function WorkItemsTab({ project }: { project: Project }) {
           onCreated={() => {
             setCreating(false);
             window.dispatchEvent(new Event(ITEMS_CHANGED));
+          }}
+        />
+      )}
+      {usingTemplate && (
+        <ApplyTemplateModal
+          project={project}
+          members={members}
+          onClose={() => setUsingTemplate(false)}
+          onDone={(n) => {
+            setUsingTemplate(false);
+            setNotice(`${n} task${n === 1 ? "" : "s"} added from the template`);
+            window.dispatchEvent(new Event(ITEMS_CHANGED));
+          }}
+        />
+      )}
+      {savingTemplate && (
+        <SaveAsTemplateModal
+          ids={selected}
+          onClose={() => setSavingTemplate(false)}
+          onDone={() => {
+            setSavingTemplate(false);
+            setNotice("Saved as a task template. Find it under Templates → Task templates.");
           }}
         />
       )}

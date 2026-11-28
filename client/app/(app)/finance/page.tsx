@@ -17,7 +17,7 @@ type UtilizationRow = {
   billableHours: number;
   capacityHours: number;
   utilizationPercent: number;
-  billablePercent: number;
+  billablePercent: number | null;
 };
 
 type BillableSummary = {
@@ -49,7 +49,9 @@ function friendly(error: string | null) {
   return /permission|forbidden/i.test(error) ? "You don't have access to this view." : error;
 }
 
-function Bar({ percent, tone }: { percent: number; tone?: "success" | "primary" }) {
+function Bar({ percent: raw, tone }: { percent: number | null; tone?: "success" | "primary" }) {
+  if (raw === null || raw === undefined) return <span className="text-xs text-muted">—</span>;
+  const percent = raw;
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-2">

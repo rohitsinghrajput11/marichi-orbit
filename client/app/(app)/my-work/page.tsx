@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Play, Square } from "lucide-react";
+import { Bookmark, Layers, Play, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BlockerModal, type BlockerPayload } from "@/components/project/blocker-modal";
@@ -11,6 +11,49 @@ import { useAction, useApi } from "@/lib/use-api";
 import { WORK_ITEM_STATUSES, type WorkItem } from "@/lib/types";
 
 type Timer = { _id: string; startedAt: string; workItemId: { _id: string; key: string; title: string } | null };
+
+type Filters = { preset: string; priority: string; project: string };
+type SavedFilter = { _id: string; name: string; filters: Partial<Filters> };
+
+const PRESETS = [
+  { value: "all", label: "All" },
+  { value: "today", label: "Due today" },
+  { value: "week", label: "Due this week" },
+  { value: "overdue", label: "Overdue" },
+  { value: "waiting", label: "Waiting (client / blocked)" },
+  { value: "high", label: "High priority" },
+  { value: "review", label: "In review" },
+  { value: "nodate", label: "No due date" },
+];
+
+function matches(i: WorkItem, f: Filters) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const due = i.dueDate ? String(i.dueDate).slice(0, 10) : "";
+  const weekEnd = new Date(now.getTime() + ((7 - now.getDay()) % 7) * 86400000);
+  const weekEndKey = `${weekEnd.getFullYear()}-${String(weekEnd.getMonth() + 1).padStart(2, "0")}-${String(weekEnd.getDate()).padStart(2, "0")}`;
+  const open = !["done", "accepted", "cancelled"].includes(i.status);
+  if (f.project && i.project !== f.project) return false;
+  if (f.priority && !f.priority.split(",").includes(i.priority ?? "")) return false;
+  switch (f.preset) {
+    case "today":
+      return open && due === today;
+    case "week":
+      return open && !!due && due >= today && due <= weekEndKey;
+    case "overdue":
+      return !!i.overdue && open;
+    case "waiting":
+      return ["submitted_to_client", "blocked"].includes(i.status);
+    case "high":
+      return ["critical", "high"].includes(i.priority ?? "");
+    case "review":
+      return i.status === "in_review";
+    case "nodate":
+      return open && !due;
+    default:
+      return true;
+  }
+}
 
 const ORDER = ["in_progress", "in_review", "blocked", "rejected", "todo", "backlog", "submitted_to_client", "done", "accepted"];
 
@@ -91,6 +134,28 @@ export default function MyWorkPage() {
   const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
   const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const timer = useApi<Timer | null>("/time-logs/timer");
+  const saved = useApi<SavedFilter[]>("/saved-views");
+  const [filters, setFilters] = useState<Filters>({ preset: "all", priority: "", project: "" });
+  const [activeSaved, setActiveSaved] = useState<string | null>(null);
+  const setFilter = (patch: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...patch }));
+    setActiveSaved(null);
+  };
+  const saveFilter = () => {
+    const name = prompt("Name this filter:", PRESETS.find((p) => p.value === filters.preset)?.label ?? "My filter");
+    if (!name) return;
+    action.run(async () => {
+      const view = await api<SavedFilter>("/saved-views", { body: { name: name.slice(0, 100), filters: { preset: filters.preset, priority: filters.priority, project: filters.project } } });
+      await saved.reload();
+      setActiveSaved(view._id);
+    });
+  };
+  const removeSaved = (id: string) =>
+    action.run(async () => {
+      await api(`/saved-views/${id}`, { method: "DELETE" });
+      if (activeSaved === id) setActiveSaved(null);
+      await saved.reload();
+    });
   const action = useAction();
 
   const startTimer = (item: WorkItem) =>
@@ -143,16 +208,18 @@ export default function MyWorkPage() {
     setCompletingItem(null);
   };
 
-  const items = data ?? [];
+  const all = data ?? [];
+  const items = all.filter((i) => matches(i, filters));
+  const projectNames = [...new Set(all.map((i) => i.project).filter(Boolean))] as string[];
   const statuses = [...ORDER.filter((s) => items.some((i) => i.status === s)), ...[...new Set(items.map((i) => i.status))].filter((s) => !ORDER.includes(s))];
   const groups = grouped ? statuses.map((s) => ({ status: s, items: items.filter((i) => i.status === s) })) : [{ status: "", items }];
-  const overdue = items.filter((i) => i.overdue).length;
+  const overdue = all.filter((i) => i.overdue).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="My tasks"
-        description={data ? `${items.length} task${items.length === 1 ? "" : "s"} assigned to you${overdue ? ` · ${overdue} overdue` : ""}` : undefined}
+        description={data ? `${all.length} task${all.length === 1 ? "" : "s"} assigned to you${overdue ? ` · ${overdue} overdue` : ""}${items.length !== all.length ? ` · showing ${items.length}` : ""}` : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex cursor-pointer select-none items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-surface-2 transition-colors">
@@ -167,6 +234,57 @@ export default function MyWorkPage() {
         }
       />
 
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PRESETS.map((p) => (
+            <button
+              key={p.value}
+              onClick={() => setFilter({ preset: p.value })}
+              className={cn(
+                "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                filters.preset === p.value ? "border-accent bg-accent text-white" : "border-border bg-surface text-muted hover:text-foreground"
+              )}
+            >
+              {p.label}
+              {p.value !== "all" && data ? <span className="ml-1 opacity-70">{all.filter((i) => matches(i, { ...filters, preset: p.value })).length}</span> : null}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select className="h-8 w-44 text-xs" value={filters.project} onChange={(e) => setFilter({ project: e.target.value })} options={projectNames} placeholder="All projects" />
+          <Select
+            className="h-8 w-40 text-xs"
+            value={filters.priority}
+            onChange={(e) => setFilter({ priority: e.target.value })}
+            options={[
+              { value: "critical,high", label: "Critical & high" },
+              { value: "medium", label: "Medium" },
+              { value: "low", label: "Low" },
+            ]}
+            placeholder="Any priority"
+          />
+          <Button size="sm" variant="ghost" disabled={action.busy} onClick={saveFilter}>
+            <Bookmark className="size-3.5" /> Save filter
+          </Button>
+          {(saved.data ?? []).map((v) => (
+            <span key={v._id} className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs", activeSaved === v._id ? "border-accent bg-accent/10 text-accent" : "border-border text-muted")}>
+              <button
+                className="cursor-pointer font-medium"
+                onClick={() => {
+                  setFilters({ preset: v.filters.preset ?? "all", priority: v.filters.priority ?? "", project: v.filters.project ?? "" });
+                  setActiveSaved(v._id);
+                }}
+              >
+                {v.name}
+              </button>
+              <button className="cursor-pointer opacity-60 hover:opacity-100" title="Delete filter" onClick={() => confirm(`Delete filter "${v.name}"?`) && removeSaved(v._id)}>
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      </div>
+
       <TimerBanner timer={timer.data} reload={timer.reload} onStopped={reload} />
 
       <div className="space-y-2">
@@ -178,7 +296,7 @@ export default function MyWorkPage() {
         <Spinner />
       ) : items.length === 0 ? (
         <Card className="p-12 text-center">
-          <Empty text="Nothing assigned to you right now. Take a deep breath and enjoy the calm." />
+          <Empty text={all.length ? "No tasks match this filter." : "Nothing assigned to you right now. Take a deep breath and enjoy the calm."} />
         </Card>
       ) : (
         <div className="space-y-6">

@@ -34,20 +34,24 @@ type Portfolio = {
 const healthTone: Record<string, string> = { on_track: "green", at_risk: "amber", off_track: "red" };
 
 export default function ReportsPage() {
-  const [tab, setTab] = useState("portfolio");
+  const { can } = useAuth();
+  const portfolio = can("report.view.portfolio");
+  const [picked, setPicked] = useState("");
+  const tab = picked || (portfolio ? "portfolio" : "exports");
+  const setTab = setPicked;
   return (
     <div>
       <PageHeader title="Reports" description="Portfolio health and team workload across your projects." />
       <Tabs
         tabs={[
-          { value: "portfolio", label: "Portfolio" },
+          ...(portfolio ? [{ value: "portfolio", label: "Portfolio" }] : []),
           { value: "workload", label: "Workload" },
           { value: "exports", label: "Exports" },
         ]}
         value={tab}
         onChange={setTab}
       />
-      {tab === "portfolio" ? (
+      {tab === "portfolio" && portfolio ? (
         <PortfolioTab />
       ) : tab === "workload" ? (
         <Card className="p-6">
@@ -167,7 +171,8 @@ function PortfolioTab() {
   const { data, error, loading } = useApi<Portfolio>("/reports/portfolio", { ...query, groupBy });
   const workspaces = useApi<Workspace[]>("/workspaces");
   const clients = useApi<Client[]>("/clients");
-  const users = useApi<Paged<User>>("/users", { limit: 100, isExternal: "false", status: "active" });
+  const { can } = useAuth();
+  const users = useApi<Paged<User>>(can("user.view") ? "/users" : null, { limit: 100, isExternal: "false", status: "active" });
   const people = (users.data?.items ?? []).map((u) => ({ value: u._id, label: u.name }));
 
   return (

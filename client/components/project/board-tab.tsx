@@ -5,7 +5,8 @@ import { useCallback, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, cn, formatDate, labelize } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { refName, type Project, type Sprint, type WorkItem } from "@/lib/types";
+import { SaveAsTemplateModal } from "@/components/task-templates";
+import { PRIORITIES, refName, type Project, type Sprint, type WorkItem } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
 import { ProgressBar } from "./overview-tab";
 import { CreateItemModal, ITEMS_CHANGED, ITEM_TRANSITIONS, useItemsChanged, useProjectMembers } from "./work-items-tab";
@@ -250,6 +251,12 @@ export function StatusBoard({ project }: { project: Project }) {
   const [editingLimits, setEditingLimits] = useState(false);
   const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
   const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkChanges, setBulkChanges] = useState({ status: "", assigneeId: "", priority: "", dueDate: "" });
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const bulk = useAction();
 
   const members = useProjectMembers(project._id);
   const clients = useApi<{ _id: string; name: string }[]>("/clients");
@@ -333,6 +340,26 @@ export function StatusBoard({ project }: { project: Project }) {
     if (item && item.status !== status) move(item, status);
   };
 
+  const togglePick = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+    setBulkChanges({ status: "", assigneeId: "", priority: "", dueDate: "" });
+  };
+  const applyBulk = () =>
+    bulk.run(async () => {
+      const changes: Record<string, unknown> = {};
+      if (bulkChanges.status) changes.status = bulkChanges.status;
+      if (bulkChanges.priority) changes.priority = bulkChanges.priority;
+      if (bulkChanges.dueDate) changes.dueDate = bulkChanges.dueDate;
+      if (bulkChanges.assigneeId) changes.assigneeId = bulkChanges.assigneeId === "none" ? null : bulkChanges.assigneeId;
+      const res = await api<{ updated: number; results: { id: string; status: string; error?: string }[] }>(`/projects/${project._id}/work-items/bulk`, { method: "PATCH", body: { ids: picked, changes } });
+      const failed = res.results.filter((r) => r.status === "failed");
+      setBulkNotice(`${res.updated} updated${failed.length ? `, ${failed.length} could not be changed: ${[...new Set(failed.map((f) => f.error))].join("; ")}` : ""}`);
+      stopSelecting();
+      reloadAll();
+    });
+
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorText error={error} />;
 
@@ -351,14 +378,25 @@ export function StatusBoard({ project }: { project: Project }) {
             Showing {items.length} most recently updated of {data.total}
           </span>
         )}
-        <span className="ml-auto text-xs text-muted">Drag cards between columns · click checkbox or menu to transition</span>
+        <span className="ml-auto text-xs text-muted">{selecting ? "Click cards to select them" : "Drag cards between columns · click checkbox or menu to transition"}</span>
+        <Button variant={selecting ? "accent" : "secondary"} size="sm" onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+          {selecting ? "Done selecting" : "Select"}
+        </Button>
         {canManage && (
           <Button variant="secondary" size="sm" onClick={() => setEditingLimits(true)}>
             Limits
           </Button>
         )}
       </div>
-      <ErrorText error={moveError} />
+      <ErrorText error={moveError ?? bulk.error} />
+      {bulkNotice && (
+        <div className="flex items-center justify-between rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-xs font-medium">
+          {bulkNotice}
+          <button className="cursor-pointer text-muted" onClick={() => setBulkNotice(null)}>
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-3.5 overflow-x-auto pb-4" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(260px, 1fr))` }}>
         {columns.map((col) => {
@@ -406,7 +444,13 @@ export function StatusBoard({ project }: { project: Project }) {
                 {columnItems.map((item) => (
                   <div
                     key={item._id}
-                    draggable={!busy}
+                    draggable={!busy && !selecting}
+                    onClickCapture={(e) => {
+                      if (!selecting) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      togglePick(item._id);
+                    }}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", item._id);
                       e.dataTransfer.effectAllowed = "move";
@@ -416,9 +460,14 @@ export function StatusBoard({ project }: { project: Project }) {
                       setDragging(null);
                       setOver("");
                     }}
-                    className={cn("cursor-grab active:cursor-grabbing", dragging?._id === item._id && "opacity-50")}
+                    className={cn(selecting ? "cursor-pointer" : "cursor-grab active:cursor-grabbing", dragging?._id === item._id && "opacity-50")}
                   >
-                    <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs transition-all hover:border-accent/50 hover:shadow-card">
+                    <div className={cn("relative rounded-2xl border border-border/80 bg-surface p-4 shadow-xs transition-all hover:border-accent/50 hover:shadow-card", picked.includes(item._id) && "border-accent ring-2 ring-accent/40")}>
+                      {selecting && (
+                        <span className={cn("absolute -left-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full border-2 text-[11px] font-bold", picked.includes(item._id) ? "border-accent bg-accent text-white" : "border-border-strong bg-surface")}>
+                          {picked.includes(item._id) ? "✓" : ""}
+                        </span>
+                      )}
                       <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
                         <div className="flex items-center gap-2 min-w-0">
                           <TaskCheckbox
@@ -460,6 +509,38 @@ export function StatusBoard({ project }: { project: Project }) {
           );
         })}
       </div>
+
+      {selecting && picked.length > 0 && (
+        <div className="sticky bottom-3 z-20 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface/95 px-4 py-3 shadow-pop backdrop-blur">
+          <span className="text-sm font-semibold">{picked.length} selected</span>
+          <Select className="h-8 w-36 text-xs" value={bulkChanges.status} onChange={(e) => setBulkChanges({ ...bulkChanges, status: e.target.value })} options={columns.filter((c) => c !== "blocked")} placeholder="Move to…" />
+          <Select className="h-8 w-40 text-xs" value={bulkChanges.assigneeId} onChange={(e) => setBulkChanges({ ...bulkChanges, assigneeId: e.target.value })} options={[{ value: "none", label: "Unassigned" }, ...members.map((m) => ({ value: m._id, label: m.name }))]} placeholder="Assign to…" />
+          <Select className="h-8 w-32 text-xs" value={bulkChanges.priority} onChange={(e) => setBulkChanges({ ...bulkChanges, priority: e.target.value })} options={PRIORITIES} placeholder="Priority…" />
+          <label className="flex items-center gap-1 text-xs text-muted">
+            Due
+            <Input className="h-8 w-36 text-xs" type="date" value={bulkChanges.dueDate} onChange={(e) => setBulkChanges({ ...bulkChanges, dueDate: e.target.value })} />
+          </label>
+          <Button size="sm" variant="accent" disabled={bulk.busy || !Object.values(bulkChanges).some(Boolean)} onClick={applyBulk}>
+            {bulk.busy ? "Applying…" : "Apply"}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setSavingTemplate(true)}>
+            Save as template
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked([])}>
+            Clear
+          </Button>
+        </div>
+      )}
+      {savingTemplate && (
+        <SaveAsTemplateModal
+          ids={picked}
+          onClose={() => setSavingTemplate(false)}
+          onDone={() => {
+            setSavingTemplate(false);
+            setBulkNotice("Saved as a task template. Find it under Templates → Task templates.");
+          }}
+        />
+      )}
 
       {creatingIn && (
         <CreateItemModal

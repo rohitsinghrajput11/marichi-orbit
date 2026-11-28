@@ -170,6 +170,7 @@ export async function getProject(user: AuthUser, projectId: string) {
     ]);
     result.summary = { milestones, openItems, overdueItems };
     result.customFieldDefs = user.isExternal ? [] : await customFieldDefs(user.orgId, project.type);
+    if (project.clientId) result.clientName = (await Client.findById(project.clientId).select("name").lean())?.name;
   }
   return result;
 }

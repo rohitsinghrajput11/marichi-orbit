@@ -119,6 +119,7 @@ export type Project = {
   dueDate?: string;
   restricted?: boolean;
   clientReports?: boolean;
+  clientName?: string;
   clientReportSentAt?: string;
   wipLimits?: Record<string, number>;
   health?: { status: string; reason?: string; updatedAt?: string };
