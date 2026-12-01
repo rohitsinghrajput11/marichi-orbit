@@ -24,8 +24,8 @@ export default function AuditPage() {
   const [selected, setSelected] = useState<Event | null>(null);
   const filters = { action: action.trim(), entityType: entityType.trim(), actorId, projectId, from, to };
   const { data, error, loading } = useApi<Paged<Event>>("/audit-events", { ...filters, page, limit: LIMIT });
-  const users = useApi<Paged<User>>("/users", { limit: 100 });
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
+  const users = useApi<Paged<User>>("/users", { limit: 500 });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
 
   const actorName = (actor: Event["actorId"]) => {
     if (!actor) return "System";

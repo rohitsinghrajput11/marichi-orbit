@@ -23,5 +23,8 @@ const timeLogSchema = new mongoose.Schema(
 timeLogSchema.index({ userId: 1, date: 1 });
 timeLogSchema.index({ projectId: 1, status: 1, date: 1 });
 timeLogSchema.index({ timesheetId: 1 });
+timeLogSchema.index({ workItemId: 1, status: 1 });
+timeLogSchema.index({ projectId: 1, date: -1 });
+timeLogSchema.index({ orgId: 1, date: -1 });
 
 export const TimeLog = mongoose.model("TimeLog", timeLogSchema);

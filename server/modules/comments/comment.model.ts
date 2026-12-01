@@ -18,6 +18,7 @@ const commentSchema = new mongoose.Schema(
 );
 
 commentSchema.index({ workItemId: 1, createdAt: 1 });
+commentSchema.index({ projectId: 1, deletedAt: -1 });
 commentSchema.index({ content: "text" });
 
 export const Comment = mongoose.model("Comment", commentSchema);

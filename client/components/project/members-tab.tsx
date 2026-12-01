@@ -102,7 +102,7 @@ export function MembersTab({ project }: { project: Project }) {
 }
 
 function AddMemberModal({ project, onClose, onDone }: { project: Project; onClose: () => void; onDone: () => void }) {
-  const users = useApi<Paged<User>>("/users", { limit: 100, status: "active" });
+  const users = useApi<Paged<User>>("/users", { limit: 500, status: "active" });
   const roles = useApi<Role[]>("/admin/roles");
   const [userId, setUserId] = useState("");
   const [roleId, setRoleId] = useState("");

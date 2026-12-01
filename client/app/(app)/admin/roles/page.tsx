@@ -52,7 +52,7 @@ function usePermissions() {
 }
 
 function useUsers() {
-  return useApi<Paged<User>>("/users", { limit: 100 });
+  return useApi<Paged<User>>("/users", { limit: 500 });
 }
 
 function RolesTab() {
@@ -267,7 +267,7 @@ function CreateRoleModal({ roles, permissions, onClose, onSaved }: { roles: Role
 
 function ScopeSelect({ scopeType, value, onChange, required }: { scopeType: string; value: string; onChange: (v: string) => void; required?: boolean }) {
   const path = scopeType === "workspace" ? "/workspaces" : scopeType === "client" ? "/clients" : scopeType === "project" ? "/projects" : null;
-  const { data, loading } = useApi<Workspace[] | Client[] | Paged<Project>>(path, scopeType === "project" ? { limit: 100 } : undefined);
+  const { data, loading } = useApi<Workspace[] | Client[] | Paged<Project>>(path, scopeType === "project" ? { limit: 500 } : undefined);
   if (scopeType === "organization") return null;
   if (scopeType === "work_item")
     return (

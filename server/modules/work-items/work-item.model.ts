@@ -85,6 +85,11 @@ workItemSchema.index({ assigneeId: 1, status: 1, dueDate: 1 });
 workItemSchema.index({ parentId: 1 });
 workItemSchema.index({ sprintId: 1 });
 workItemSchema.index({ milestoneId: 1 });
+workItemSchema.index({ projectId: 1, archivedAt: 1, createdAt: -1 });
+workItemSchema.index({ projectId: 1, archivedAt: 1, updatedAt: -1 });
+workItemSchema.index({ projectId: 1, type: 1, status: 1 });
+workItemSchema.index({ projectId: 1, completedAt: -1 });
+workItemSchema.index({ orgId: 1, archivedAt: -1 });
 workItemSchema.index({ title: "text", description: "text" });
 
 export const WorkItem = mongoose.model("WorkItem", workItemSchema);

@@ -21,5 +21,6 @@ const milestoneSchema = new mongoose.Schema(
 );
 
 milestoneSchema.index({ projectId: 1, dueDate: 1 });
+milestoneSchema.index({ projectId: 1, kind: 1, status: 1, dueDate: 1 });
 
 export const Milestone = mongoose.model("Milestone", milestoneSchema);

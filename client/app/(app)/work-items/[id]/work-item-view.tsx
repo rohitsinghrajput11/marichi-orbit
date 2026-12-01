@@ -186,7 +186,7 @@ function usePeople(projectId?: string) {
       } catch {}
       if (list.length === 0) {
         try {
-          const res = await api<Paged<User>>("/users", { query: { limit: 100 } });
+          const res = await api<Paged<User>>("/users", { query: { limit: 500 } });
           list = res.items.map((u) => ({ _id: u._id, name: u.name, email: u.email }));
         } catch {}
       }
@@ -1103,7 +1103,7 @@ function ConvertModal({ open, itemId, onClose, onDone }: { open: boolean; itemId
 
 function MoveModal({ open, item, onClose, onDone }: { open: boolean; item: Detail; onClose: () => void; onDone: () => void }) {
   const current = useApi<ProjectRow>(open ? `/projects/${item.projectId}` : null);
-  const projects = useApi<Paged<ProjectRow>>(open && current.data ? "/projects" : null, { type: current.data?.type, limit: 100 });
+  const projects = useApi<Paged<ProjectRow>>(open && current.data ? "/projects" : null, { type: current.data?.type, limit: 500 });
   const [target, setTarget] = useState("");
   const action = useAction();
   const options = (projects.data?.items ?? []).filter((p) => p._id !== item.projectId).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }));
@@ -1436,7 +1436,7 @@ function FilesTab({ item }: { item: Detail }) {
 }
 
 function TimeTab({ item, onLogged }: { item: Detail; onLogged: () => void }) {
-  const logs = useApi<TimeLog[]>("/time-logs");
+  const logs = useApi<TimeLog[]>("/time-logs", { workItemId: item._id });
   const [date, setDate] = useState(today());
   const [hours, setHours] = useState("1");
   const [billable, setBillable] = useState(!!item.billable);

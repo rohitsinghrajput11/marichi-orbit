@@ -14,5 +14,6 @@ const authTokenSchema = new mongoose.Schema(
 );
 
 authTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+authTokenSchema.index({ userId: 1, purpose: 1, createdAt: -1 });
 
 export const AuthToken = mongoose.model("AuthToken", authTokenSchema);

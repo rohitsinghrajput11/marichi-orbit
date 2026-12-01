@@ -1,15 +1,16 @@
 "use client";
 
-import { CheckCircle2, Download, FileCheck2, Flag, Mail, MessageSquarePlus, ReceiptText } from "lucide-react";
+import { CalendarRange, CheckCircle2, Download, FileCheck2, Flag, Mail, MessageSquarePlus, ReceiptText, Star } from "lucide-react";
 import Link from "next/link";
-import { Badge, Button, Card, Empty, ErrorText, Spinner, Stat, cn, formatDate, formatMoney } from "@/components/ui";
-import { download, money } from "@/lib/api";
+import { useState } from "react";
+import { Badge, Button, Card, Empty, ErrorText, Spinner, Stat, Textarea, cn, formatDate, formatMoney } from "@/components/ui";
+import { api, download, money } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
 
 type Home = {
   client: { name?: string };
-  projects: { _id: string; code: string; name: string; status: string; dueDate?: string; progress: { total: number; done: number; percent: number; overdue: number }; nextMilestone?: { name: string; dueDate?: string } }[];
+  projects: { _id: string; code: string; name: string; status: string; dueDate?: string; progress: { total: number; done: number; percent: number; overdue: number }; nextMilestone?: { name: string; dueDate?: string }; timeline: PlanItem[] }[];
   awaitingReview: { _id: string; key: string; title: string; dueDate?: string; project: string }[];
   changeRequests: { _id: string; number: string; title: string; project: string; projectId: string; hoursImpact?: number; newEndDate?: string; estimatedCost?: string }[];
   milestones: { _id: string; name: string; dueDate?: string; project: string; projectId: string }[];
@@ -17,7 +18,97 @@ type Home = {
   requests: { _id: string; key: string; title: string; status: string; project: string }[];
   invoices: { _id: string; number: string; total: string; currency: string; status: string; issueDate: string; dueDate: string; project?: string; overdue: boolean }[];
   contacts: { name: string; email: string; designation?: string; project?: string }[];
+  toRate: ToRate[];
 };
+
+type PlanItem = { _id: string; name: string; kind: "phase" | "milestone"; startDate?: string; dueDate?: string; status: string; completedAt?: string; late: boolean };
+type ToRate = { projectId: string; milestoneId?: string; project: string; projectName?: string; label: string };
+
+const DAY = 86400000;
+
+function ProjectTimeline({ project }: { project: Home["projects"][number] }) {
+  const dated = project.timeline.filter((m) => m.dueDate || m.startDate);
+  if (!dated.length) return null;
+  const times = dated.flatMap((m) => [m.startDate, m.dueDate].filter(Boolean).map((d) => new Date(d!).getTime()));
+  const now = Date.now();
+  const first = Math.min(...times, now);
+  const last = Math.max(...times, now);
+  const min = first - 3 * DAY;
+  const max = last + 3 * DAY;
+  const at = (t: number) => ((t - min) / (max - min)) * 100;
+  const atDate = (d: string) => at(new Date(d).getTime());
+  const tone = (m: PlanItem) => (m.status === "completed" ? "bg-emerald-500" : m.late ? "bg-danger" : m.status === "in_progress" ? "bg-info" : "bg-muted/60");
+  return (
+    <div className="px-4 py-3.5">
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 text-sm">
+        <span className="font-mono text-xs text-muted">{project.code}</span>
+        <span className="font-semibold">{project.name}</span>
+      </div>
+      <div className="relative h-7 rounded-lg bg-surface-2">
+        <div className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground/70" style={{ left: `${at(now)}%` }} title="Today" />
+        {dated.map((m) =>
+          m.kind === "phase" && m.startDate && m.dueDate ? (
+            <div key={m._id} title={`${m.name} · ${formatDate(m.startDate)} – ${formatDate(m.dueDate)}`} className={cn("absolute top-1.5 h-4 rounded-full opacity-40", tone(m))} style={{ left: `${atDate(m.startDate)}%`, width: `${Math.max(1, atDate(m.dueDate) - atDate(m.startDate))}%` }} />
+          ) : (
+            <div key={m._id} title={`${m.name} · ${formatDate(m.dueDate ?? m.startDate)}`} className={cn("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] ring-2 ring-surface", tone(m))} style={{ left: `${atDate((m.dueDate ?? m.startDate)!)}%` }} />
+          )
+        )}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-muted">
+        <span>{formatDate(new Date(first).toISOString())}</span>
+        <span>{formatDate(new Date(last).toISOString())}</span>
+      </div>
+      <ul className="mt-2.5 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        {dated.map((m) => (
+          <li key={m._id} className="flex min-w-0 items-center gap-2 text-xs">
+            <span className={cn("size-2 shrink-0 rounded-full", tone(m))} />
+            <span className={cn("min-w-0 flex-1 truncate", m.status === "completed" && "text-muted line-through")}>
+              {m.kind === "phase" ? "Phase: " : ""}
+              {m.name}
+            </span>
+            <span className={cn("shrink-0 tabular-nums", m.late ? "font-semibold text-danger" : "text-muted")}>{m.status === "completed" ? `Done ${formatDate(m.completedAt ?? m.dueDate)}` : formatDate(m.dueDate ?? m.startDate)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RateItem({ item, onDone }: { item: ToRate; onDone: () => void }) {
+  const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
+  const [comment, setComment] = useState("");
+  const action = useAction();
+  const submit = () =>
+    action.run(async () => {
+      await api("/portal/ratings", { body: { projectId: item.projectId, milestoneId: item.milestoneId, rating, comment: comment.trim() || undefined } });
+      onDone();
+    });
+  return (
+    <div className="space-y-2.5 px-4 py-3.5">
+      <div className="text-sm">
+        <span className="font-semibold">{item.label}</span>
+        <span className="text-muted"> · {item.projectName ?? item.project}</span>
+      </div>
+      <div className="flex items-center gap-1" onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" aria-label={`${n} star${n === 1 ? "" : "s"}`} onMouseEnter={() => setHover(n)} onClick={() => setRating(n)} className="cursor-pointer rounded p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Star className={cn("size-6 transition-colors", (hover || rating) >= n ? "fill-amber-400 text-amber-400" : "text-border-strong")} />
+          </button>
+        ))}
+      </div>
+      {rating > 0 && (
+        <>
+          <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={rating >= 4 ? "What went well? (optional)" : "What could we do better? (optional)"} maxLength={2000} />
+          <ErrorText error={action.error} />
+          <Button size="sm" variant="accent" disabled={action.busy} onClick={submit}>
+            Send rating
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 function Panel({ title, icon: Icon, children, action }: { title: string; icon: typeof Flag; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -35,8 +126,9 @@ function Panel({ title, icon: Icon, children, action }: { title: string; icon: t
 
 export function ClientHome() {
   const { me } = useAuth();
-  const { data, error, loading } = useApi<Home>("/portal/home");
+  const { data, error, loading, reload } = useApi<Home>("/portal/home");
   const action = useAction();
+  const [thanked, setThanked] = useState(false);
 
   if (loading && !data) return <Spinner />;
   if (error || !data) return <ErrorText error={error ?? "Could not load your portal"} />;
@@ -44,6 +136,8 @@ export function ClientHome() {
   const firstName = me?.user.name?.split(" ")[0] ?? "there";
   const toReview = data.awaitingReview.length + data.changeRequests.length;
   const unpaid = data.invoices.filter((i) => i.status === "sent");
+  const outstanding = Object.entries(unpaid.reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.currency]: (acc[i.currency] ?? 0) + (money(i.total) ?? 0) }), {}));
+  const planned = data.projects.filter((p) => p.timeline?.some((m) => m.dueDate || m.startDate));
 
   return (
     <div className="space-y-6">
@@ -124,6 +218,16 @@ export function ClientHome() {
             )}
           </Panel>
 
+          {planned.length > 0 && (
+            <Panel title="Project timeline" icon={CalendarRange} action={<span className="hidden text-xs text-muted sm:inline">◆ milestone · bar = phase · | today · red = late</span>}>
+              <div className="divide-y divide-border">
+                {planned.map((p) => (
+                  <ProjectTimeline key={p._id} project={p} />
+                ))}
+              </div>
+            </Panel>
+          )}
+
           <Panel title="Recently completed" icon={CheckCircle2}>
             {data.recent.length === 0 ? (
               <Empty text="Nothing completed in the last two weeks." />
@@ -160,7 +264,23 @@ export function ClientHome() {
             )}
           </Panel>
 
-          <Panel title="Invoices" icon={ReceiptText}>
+          {(data.toRate.length > 0 || thanked) && (
+            <Panel title="How did we do?" icon={Star}>
+              {thanked && <div className="border-b border-border px-4 py-3 text-sm text-success">Thanks for your rating! Your team has been told.</div>}
+              <div className="divide-y divide-border">
+                {data.toRate.map((t) => (
+                  <RateItem key={`${t.projectId}-${t.milestoneId ?? "project"}`} item={t}
+                    onDone={() => {
+                      setThanked(true);
+                      reload();
+                    }}
+                  />
+                ))}
+              </div>
+            </Panel>
+          )}
+
+          <Panel title="Invoices" icon={ReceiptText} action={outstanding.length ? <span className="text-xs text-muted">Outstanding {outstanding.map(([c, v]) => formatMoney(v, c)).join(" + ")}</span> : undefined}>
             <ErrorText error={action.error} />
             {data.invoices.length === 0 ? (
               <Empty text="No invoices yet." />

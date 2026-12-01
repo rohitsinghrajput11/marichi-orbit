@@ -9,7 +9,7 @@ import { useAction, useApi } from "@/lib/use-api";
 import type { Team, User } from "@/lib/types";
 
 function TeamForm({ team, onDone }: { team?: Team; onDone: () => void }) {
-  const users = useApi<Paged<User>>("/users", { isExternal: "false", status: "active", limit: 100 });
+  const users = useApi<Paged<User>>("/users", { isExternal: "false", status: "active", limit: 500 });
   const [name, setName] = useState(team?.name ?? "");
   const [department, setDepartment] = useState(team?.department ?? "");
   const [leadId, setLeadId] = useState(team?.leadId?._id ?? "");

@@ -127,6 +127,7 @@ export async function listMyTimeLogs(user: AuthUser, query: any) {
   if (query.from) filter.date.$gte = query.from;
   if (query.to) filter.date.$lte = query.to;
   if (query.projectId) filter.projectId = query.projectId;
+  if (query.workItemId) filter.workItemId = query.workItemId;
   return TimeLog.find(filter).populate("workItemId", "key title").sort({ date: -1 }).limit(1000).lean();
 }
 

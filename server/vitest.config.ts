@@ -13,6 +13,7 @@ export default defineConfig({
       UPLOAD_DIR: "storage/test-uploads",
       JOBS_ENABLED: "false",
       AUTH_RATE_LIMIT: "1000",
+      API_RATE_LIMIT: "100000",
     },
   },
 });

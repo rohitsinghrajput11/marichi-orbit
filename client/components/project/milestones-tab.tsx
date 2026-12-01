@@ -156,7 +156,7 @@ export function MilestonesTab({ project }: { project: Project }) {
 }
 
 function LinkedItems({ project, milestone }: { project: Project; milestone: Milestone }) {
-  const { data, error, loading } = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { milestoneId: milestone._id, limit: 100, sort: "key" });
+  const { data, error, loading } = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { milestoneId: milestone._id, limit: 500, sort: "key" });
   if (loading && !data) return <div className="text-muted">Loading…</div>;
   if (error) return <ErrorText error={error} />;
   const items = (data?.items ?? []).filter((i) => i.status !== "cancelled");

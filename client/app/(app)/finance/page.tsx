@@ -227,8 +227,8 @@ const blankEntry = (): EntryForm => ({ mode: "designation", userId: "", designat
 function RateCardsTab() {
   const { can } = useAuth();
   const { data, error, loading, reload } = useApi<RateCard[]>("/rate-cards");
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100, type: "service" });
-  const users = useApi<Paged<User>>("/users", { limit: 100, status: "active" });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500, type: "service" });
+  const users = useApi<Paged<User>>("/users", { limit: 500, status: "active" });
   const [editing, setEditing] = useState<RateCard | "new" | null>(null);
   const action = useAction();
   const manage = can("rate.manage");

@@ -43,8 +43,8 @@ function tone(percent: number) {
 }
 
 function BookingModal({ booking, onClose, onDone }: { booking?: Booking; onClose: () => void; onDone: (warning?: string) => void }) {
-  const users = useApi<Paged<User>>("/users", { limit: 200, status: "active", isExternal: "false" });
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
+  const users = useApi<Paged<User>>("/users", { limit: 500, status: "active", isExternal: "false" });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
   const today = localToday();
   const [form, setForm] = useState(() => ({
     userId: booking?.userId._id ?? "",

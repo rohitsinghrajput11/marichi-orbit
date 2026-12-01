@@ -82,7 +82,7 @@ function ExportRow({ title, description, path, fileName, query }: { title: strin
 function ExportsTab() {
   const { me, can } = useAuth();
   const internal = !me?.user.isExternal;
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
   const [projectId, setProjectId] = useState("");
   const project = projects.data?.items.find((p) => p._id === projectId);
 
@@ -172,7 +172,7 @@ function PortfolioTab() {
   const workspaces = useApi<Workspace[]>("/workspaces");
   const clients = useApi<Client[]>("/clients");
   const { can } = useAuth();
-  const users = useApi<Paged<User>>(can("user.view") ? "/users" : null, { limit: 100, isExternal: "false", status: "active" });
+  const users = useApi<Paged<User>>(can("user.view") ? "/users" : null, { limit: 500, isExternal: "false", status: "active" });
   const people = (users.data?.items ?? []).map((u) => ({ value: u._id, label: u.name }));
 
   return (

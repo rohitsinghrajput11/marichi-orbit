@@ -68,6 +68,7 @@ const projectSchema = new mongoose.Schema(
 projectSchema.index({ orgId: 1, code: 1 }, { unique: true });
 projectSchema.index({ orgId: 1, workspaceId: 1 });
 projectSchema.index({ orgId: 1, clientId: 1 });
+projectSchema.index({ orgId: 1, status: 1, updatedAt: -1 });
 projectSchema.index({ name: "text", description: "text" });
 
 export const Project = mongoose.model("Project", projectSchema);

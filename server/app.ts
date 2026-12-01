@@ -1,6 +1,8 @@
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import express from "express";
+import rateLimit from "express-rate-limit";
+import { health, requestContext, securityHeaders } from "./middleware/observability.middleware.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
 import attachmentRoutes from "./modules/attachments/attachment.routes.js";
 import auditRoutes from "./modules/audit/audit.routes.js";
@@ -51,13 +53,8 @@ export const app = express();
 
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
-app.use((_req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  next();
-});
+app.use(requestContext);
+app.use(securityHeaders);
 app.use(cors({ origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(",") : false, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
@@ -65,6 +62,8 @@ app.use(cookieParser());
 app.get("/", (_req, res) => {
   res.json({ status: "ok" });
 });
+app.get("/api/v1/health", health);
+app.use("/api/v1", rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.API_RATE_LIMIT ?? 1200), standardHeaders: true, legacyHeaders: false, message: { message: "Too many requests. Please slow down and try again in a minute." } }));
 app.get("/api/v1/openapi.json", (_req, res) => {
   res.json(openApiSpec);
 });

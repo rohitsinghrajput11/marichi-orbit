@@ -22,6 +22,7 @@ export const listTimeLogsSchema = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   projectId: objectId.optional(),
+  workItemId: objectId.optional(),
   userId: objectId.optional(),
   status: z.enum(["draft", "submitted", "approved", "rejected"]).optional(),
 });

@@ -80,12 +80,13 @@ async function send(path: string, options: Options, retry: boolean): Promise<Res
     }
   }
   if (!res.ok) {
-    let data: { message?: string; errors?: { path: string; message: string }[] } = {};
+    let data: { message?: string; requestId?: string; errors?: { path: string; message: string }[] } = {};
     try {
       data = await res.json();
     } catch {}
     const detail = data.errors?.length ? `: ${data.errors.map((e) => `${e.path ? `${e.path} ` : ""}${e.message}`).join(", ")}` : "";
-    throw new ApiError(res.status, `${data.message ?? res.statusText}${detail}`, data.errors);
+    const ref = data.requestId ? ` (ref ${data.requestId.slice(0, 8)})` : "";
+    throw new ApiError(res.status, `${data.message ?? res.statusText}${detail}${ref}`, data.errors);
   }
   return res;
 }

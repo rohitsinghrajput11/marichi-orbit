@@ -28,7 +28,7 @@ const TONE: Record<string, string> = { pending: "amber", approved: "green", reje
 function RequestModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { can } = useAuth();
   const manager = can("user.update");
-  const users = useApi<Paged<User>>(manager ? "/users" : null, { limit: 200, status: "active", isExternal: "false" });
+  const users = useApi<Paged<User>>(manager ? "/users" : null, { limit: 500, status: "active", isExternal: "false" });
   const today = localToday();
   const [form, setForm] = useState({ from: today, to: today, type: "vacation", halfDay: false, note: "", userId: "" });
   const { busy, error, run } = useAction();

@@ -17,6 +17,7 @@ const auditEventSchema = new mongoose.Schema({
 auditEventSchema.index({ orgId: 1, timestamp: -1 });
 auditEventSchema.index({ orgId: 1, entityType: 1, entityId: 1 });
 auditEventSchema.index({ orgId: 1, actorId: 1, timestamp: -1 });
+auditEventSchema.index({ orgId: 1, projectId: 1, timestamp: -1 });
 
 function blockChanges() {
   throw new Error("Audit events are append-only");

@@ -234,7 +234,7 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
 }
 
 function FromProjectForm({ onDone }: { onDone: () => void }) {
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
   const [projectId, setProjectId] = useState("");
   const [name, setName] = useState("");
   const { busy, error, run } = useAction();

@@ -25,7 +25,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
   const roles = useApi<RoleRow[]>("/admin/roles");
   const workspaces = useApi<Workspace[]>("/workspaces", { status: "active" });
   const clients = useApi<Client[]>("/clients", { status: "active" });
-  const projects = useApi<Paged<Project>>("/projects", { limit: 100 });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
   const [form, setForm] = useState({ email: "", name: "", roleId: "", scopeType: "organization", scopeId: "", isExternal: false, clientId: "", designation: "", department: "", expiresAt: "" });
   const { busy, error, run } = useAction();
 

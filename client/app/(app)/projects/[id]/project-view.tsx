@@ -279,7 +279,7 @@ function EditProjectModal({ project, permissions, onClose, onSaved }: { project:
   const [form, setForm] = useState(initial);
   const [restricted, setRestricted] = useState(!!project.restricted);
   const [customFields, setCustomFields] = useState<Record<string, unknown>>(project.customFields ?? {});
-  const users = useApi<Paged<User>>("/users", { limit: 100, status: "active" });
+  const users = useApi<Paged<User>>("/users", { limit: 500, status: "active" });
   const rateCards = useApi<RateCard[]>(service && canRates ? "/rate-cards" : null, { projectId: project._id });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const changed = (key: keyof typeof form) => form[key] !== initial[key];

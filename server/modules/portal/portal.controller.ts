@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import * as service from "./portal.service.js";
 
 export async function home(req: Request, res: Response) {
@@ -10,4 +10,8 @@ export async function invoicePdf(req: Request, res: Response) {
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${file.number}.pdf"`);
   res.send(file.buffer);
+}
+
+export async function rate(req: Request, res: Response) {
+  res.status(201).json(await service.rate(req.user!, req.body));
 }

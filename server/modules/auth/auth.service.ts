@@ -107,6 +107,13 @@ export async function login(email: string, password: string, ip?: string, userAg
   return completeLogin(user, ip, userAgent);
 }
 
+const EMAILS_PER_HOUR = Number(process.env.AUTH_EMAILS_PER_HOUR ?? 5);
+
+async function tooManyEmails(userId: any, purpose: "client_otp" | "password_reset") {
+  const sent = await AuthToken.countDocuments({ userId, purpose, createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) } });
+  return sent >= EMAILS_PER_HOUR;
+}
+
 export async function requestClientOtp(email: string) {
   const normalizedEmail = email.toLowerCase();
   const generic = { message: "If the client account exists, a login code has been sent" };
@@ -125,7 +132,7 @@ export async function requestClientOtp(email: string) {
       await RoleBinding.create({ orgId: client.orgId, userId: user._id, roleId: role._id, roleCode: role.code, scopeType: "client", scopeId: client._id });
     }
   }
-  if (user) {
+  if (user && !(await tooManyEmails(user._id, "client_otp"))) {
     const code = otpCode();
     await AuthToken.updateMany({ userId: user._id, purpose: "client_otp", usedAt: null }, { usedAt: new Date() });
     await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: otpHash(user._id, code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
@@ -290,7 +297,7 @@ async function useToken(token: string, purpose: "invitation" | "password_reset")
 
 export async function forgotPassword(email: string) {
   const user = await User.findOne({ email: email.toLowerCase(), status: "active" });
-  if (!user) return;
+  if (!user || (await tooManyEmails(user._id, "password_reset"))) return;
   const token = await createUserToken(user._id, "password_reset", 30);
   await sendEmail(user.email, "Reset your Marichi Orbit password", `${APP_URL}/reset-password?token=${token}`);
   await recordAudit({ orgId: user.orgId, action: "auth.password_reset_requested", entityType: "User", entityId: user._id });

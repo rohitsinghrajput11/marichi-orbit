@@ -250,7 +250,7 @@ function NewProjectModal({ open, onClose, workspaces }: { open: boolean; onClose
 
   const templates = useApi<Template[]>(open ? "/templates" : null, { projectType: type, status: "active" });
   const clients = useApi<Client[]>(open && type === "service" ? "/clients" : null, { status: "active" });
-  const users = useApi<Paged<User>>(open ? "/users" : null, { limit: 100, status: "active" });
+  const users = useApi<Paged<User>>(open ? "/users" : null, { limit: 500, status: "active" });
   const rateCards = useApi<RateCard[]>(open && type === "service" ? "/rate-cards" : null);
   const fieldDefs = useApi<CustomFieldDef[]>(open ? "/projects/custom-fields" : null, { type });
 

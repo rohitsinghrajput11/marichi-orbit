@@ -15,5 +15,6 @@ const feedbackSchema = new mongoose.Schema(
 
 feedbackSchema.index({ projectId: 1, createdAt: -1 });
 feedbackSchema.index({ orgId: 1, clientId: 1 });
+feedbackSchema.index({ userId: 1, projectId: 1, milestoneId: 1 });
 
 export const Feedback = mongoose.model("Feedback", feedbackSchema);

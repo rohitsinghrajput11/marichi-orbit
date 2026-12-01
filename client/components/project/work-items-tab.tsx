@@ -806,7 +806,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
 
   const parentTypes = (ALLOWED_PARENTS[project.type][form.type] ?? []).filter((t): t is string => !!t);
   const parentRequired = !(ALLOWED_PARENTS[project.type][form.type] ?? [null]).includes(null);
-  const parents = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { type: (product ? ["epic", "user_story", "feature", "task", "bug"] : ["deliverable", "task", "bug"]).join(","), limit: 100, sort: "key" });
+  const parents = useApi<Paged<WorkItem>>(`/projects/${project._id}/work-items`, { type: (product ? ["epic", "user_story", "feature", "task", "bug"] : ["deliverable", "task", "bug"]).join(","), limit: 500, sort: "key" });
   const sprints = useApi<Sprint[]>(product ? `/projects/${project._id}/sprints` : null);
   const milestones = useApi<Milestone[]>(`/projects/${project._id}/milestones`);
 

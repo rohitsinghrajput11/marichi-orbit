@@ -45,5 +45,7 @@ const invoiceSchema = new mongoose.Schema(
 
 invoiceSchema.index({ orgId: 1, number: 1 }, { unique: true });
 invoiceSchema.index({ orgId: 1, projectId: 1, createdAt: -1 });
+invoiceSchema.index({ orgId: 1, clientId: 1, status: 1, issueDate: -1 });
+invoiceSchema.index({ orgId: 1, status: 1, dueDate: 1 });
 
 export const Invoice = mongoose.model("Invoice", invoiceSchema);

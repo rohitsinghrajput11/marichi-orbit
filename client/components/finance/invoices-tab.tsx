@@ -29,7 +29,7 @@ type InvoiceDetails = { address?: string; taxId?: string; bankDetails?: string; 
 const TONE: Record<string, string> = { draft: "gray", sent: "blue", paid: "green", void: "red" };
 
 function CreateInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const projects = useApi<Paged<Project>>("/projects", { type: "service", limit: 100 });
+  const projects = useApi<Paged<Project>>("/projects", { type: "service", limit: 500 });
   const [projectId, setProjectId] = useState("");
   const [source, setSource] = useState<"milestones" | "hours">("milestones");
   const milestones = useApi<Milestone[]>(projectId && source === "milestones" ? `/projects/${projectId}/billable-milestones` : null);
