@@ -3,10 +3,13 @@ import { requireAuth } from "../../middleware/auth.middleware.js";
 import { validate } from "../../middleware/validate.middleware.js";
 import * as controller from "./roles.controller.js";
 import * as schema from "./roles.validation.js";
+import * as adminController from "../admin/admin.controller.js";
 
 const router = Router();
 
 router.use(requireAuth);
+
+router.get("/overview", adminController.overview);
 
 router.get("/roles", controller.listRoles);
 router.post("/roles", validate(schema.createRoleSchema), controller.createRole);

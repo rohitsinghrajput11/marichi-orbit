@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, PageHeader, Spinner, cn, formatDateTime } from "@/components/ui";
@@ -14,6 +15,7 @@ function linkFor(n: Notification) {
   if (type === "workitem" && n.entityId) return `/work-items/${n.entityId}`;
   if (type === "project" && n.entityId) return `/projects/${n.entityId}`;
   if (type === "timesheet") return "/timesheets";
+  if (type === "leave") return "/leave";
   if (n.projectId) return `/projects/${n.projectId}`;
   return null;
 }
@@ -23,6 +25,7 @@ export default function NotificationsPage() {
   const [unread, setUnread] = useState(false);
   const { data, error, loading, reload, setData } = useApi<Paged<Notification> & { unread?: number }>("/notifications", { page, limit: LIMIT, unread: unread || undefined });
   const action = useAction();
+  const leaveAction = useAction();
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
 
   const markRead = (n: Notification) => {
@@ -34,6 +37,25 @@ export default function NotificationsPage() {
   const markAll = () =>
     action.run(async () => {
       await api("/notifications/read-all", { method: "POST" });
+      await reload();
+    });
+
+  const deleteNotification = (n: Notification) =>
+    action.run(async () => {
+      await api(`/notifications/${n._id}`, { method: "DELETE" });
+      await reload();
+    });
+
+  const handleLeaveDecision = (leaveId: string, decision: "approved" | "rejected", notifId: string) =>
+    leaveAction.run(async () => {
+      let note: string | undefined;
+      if (decision === "rejected") {
+        const input = prompt("Reason for declining (optional):");
+        if (input === null) return;
+        note = input || undefined;
+      }
+      await api(`/leave/${leaveId}/decision`, { body: { decision, note } });
+      await api(`/notifications/${notifId}/read`, { method: "POST" });
       await reload();
     });
 
@@ -62,7 +84,7 @@ export default function NotificationsPage() {
           </div>
         }
       />
-      <ErrorText error={error ?? action.error} />
+      <ErrorText error={error ?? action.error ?? leaveAction.error} />
       {loading && !data ? (
         <Spinner />
       ) : !data?.items.length ? (
@@ -73,6 +95,7 @@ export default function NotificationsPage() {
         <Card className="overflow-hidden divide-y divide-border">
           {data.items.map((n) => {
             const href = linkFor(n);
+            const isLeaveRequest = n.type === "leave_requested" && n.entityId;
             const body = (
               <>
                 <div className={cn("text-[13.5px] truncate", !n.isRead ? "font-semibold text-foreground" : "text-foreground/80")}>{n.title}</div>
@@ -93,11 +116,26 @@ export default function NotificationsPage() {
                 ) : (
                   <div className="min-w-0 flex-1">{body}</div>
                 )}
-                {!n.isRead && (
-                  <Button size="sm" variant="ghost" onClick={() => markRead(n)}>
-                    Mark read
+                <div className="flex shrink-0 items-center gap-1">
+                  {isLeaveRequest && (
+                    <>
+                      <Button size="sm" variant="accent" disabled={leaveAction.busy} onClick={() => handleLeaveDecision(n.entityId!, "approved", n._id)}>
+                        Approve
+                      </Button>
+                      <Button size="sm" variant="ghost" className="text-danger" disabled={leaveAction.busy} onClick={() => handleLeaveDecision(n.entityId!, "rejected", n._id)}>
+                        Decline
+                      </Button>
+                    </>
+                  )}
+                  {!n.isRead && (
+                    <Button size="sm" variant="ghost" onClick={() => markRead(n)}>
+                      Mark read
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" className="text-muted hover:text-danger" disabled={action.busy} onClick={() => deleteNotification(n)} title="Delete">
+                    <Trash2 className="size-3.5" />
                   </Button>
-                )}
+                </div>
               </div>
             );
           })}

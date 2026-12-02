@@ -46,3 +46,15 @@ export async function revokeSessions(req: Request, res: Response) {
   await userService.revokeSessions(req.user!, String(req.params.userId));
   res.status(204).end();
 }
+
+export async function forcePasswordReset(req: Request, res: Response) {
+  await userService.forcePasswordReset(req.user!, String(req.params.userId));
+  res.status(204).end();
+}
+
+export async function exportUsers(req: Request, res: Response) {
+  const csv = await userService.exportUsers(req.user!, req.query);
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", `attachment; filename="people-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send(csv);
+}

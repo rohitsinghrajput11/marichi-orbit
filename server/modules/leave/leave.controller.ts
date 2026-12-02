@@ -16,3 +16,7 @@ export async function decide(req: Request, res: Response) {
 export async function cancel(req: Request, res: Response) {
   res.json(await service.cancelLeave(req.user!, String(req.params.leaveId)));
 }
+
+export async function myStats(req: Request, res: Response) {
+  res.json(await service.myLeaveStats(req.user!));
+}

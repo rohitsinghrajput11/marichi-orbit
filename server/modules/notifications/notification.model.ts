@@ -27,6 +27,7 @@ const notificationSchema = new mongoose.Schema(
         "cr_update",
         "billing_milestone_ready",
         "health_alert",
+        "leave_requested",
         "general",
       ],
       default: "general",
@@ -36,6 +37,7 @@ const notificationSchema = new mongoose.Schema(
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project" },
     emailStatus: { type: String, enum: ["not_sent", "logged", "sent", "failed"], default: "not_sent" },
     isRead: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

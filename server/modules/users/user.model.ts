@@ -26,6 +26,7 @@ const userSchema = new mongoose.Schema(
     lastLoginAt: { type: Date },
     invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     deactivatedAt: { type: Date },
+    leaveEntitlementDaysPerYear: { type: Number },
   },
   { timestamps: true }
 );

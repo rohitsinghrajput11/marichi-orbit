@@ -233,6 +233,7 @@ export type Notification = {
   entityId?: string;
   projectId?: string;
   isRead: boolean;
+  deletedAt?: string | null;
   createdAt: string;
 };
 

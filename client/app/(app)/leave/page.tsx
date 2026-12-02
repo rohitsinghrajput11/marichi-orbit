@@ -138,6 +138,7 @@ export default function LeavePage() {
       ? { from: localToday(), to: new Date(today.getTime() + 120 * 86400000).toISOString().slice(0, 10) }
       : { from: new Date(today.getTime() - 120 * 86400000).toISOString().slice(0, 10), to: localToday() };
   const { data, error, loading, reload } = useApi<Leave[]>("/leave", query);
+  const myLeaveStats = useApi<{ usedDays: number; entitlement?: number }>("/leave/my-stats");
   const action = useAction();
   const act = (path: string, body?: unknown) =>
     action.run(async () => {
@@ -150,6 +151,8 @@ export default function LeavePage() {
   const rest = items.filter((l) => !l.canDecide);
   const months = [...new Set(rest.map((l) => l.from.slice(0, 7)))];
   const awayToday = items.filter((l) => l.status === "approved" && l.from.slice(0, 10) <= localToday() && l.to.slice(0, 10) >= localToday());
+
+  const stats = myLeaveStats.data;
 
   return (
     <div className="space-y-5">
@@ -166,6 +169,18 @@ export default function LeavePage() {
         }
       />
       <ErrorText error={error ?? action.error} />
+
+      {stats && (
+        <div className="rounded-xl border border-border bg-surface-2/50 px-4 py-3 text-sm">
+          <span className="font-medium">Your leave this year: </span>
+          <span className={stats.entitlement !== undefined && stats.usedDays > stats.entitlement ? "font-semibold text-danger" : ""}>
+            {stats.usedDays} day{stats.usedDays === 1 ? "" : "s"} used
+          </span>
+          {stats.entitlement !== undefined && (
+            <span className="text-muted"> of {stats.entitlement} day{stats.entitlement === 1 ? "" : "s"} entitlement ({Math.max(0, stats.entitlement - stats.usedDays)} remaining)</span>
+          )}
+        </div>
+      )}
 
       {awayToday.length > 0 && range === "upcoming" && (
         <Card className="flex flex-wrap items-center gap-2 p-4 text-sm">

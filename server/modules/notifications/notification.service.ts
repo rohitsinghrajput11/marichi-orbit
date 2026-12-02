@@ -63,7 +63,7 @@ export async function sendEmail(to: string, subject: string, body: string) {
 }
 
 export async function listNotifications(userId: string, query: any) {
-  const filter: Record<string, any> = { userId };
+  const filter: Record<string, any> = { userId, deletedAt: null };
   if (query.unread) filter.isRead = false;
   const [items, total, unread] = await Promise.all([
     Notification.find(filter)
@@ -72,15 +72,35 @@ export async function listNotifications(userId: string, query: any) {
       .limit(query.limit)
       .lean(),
     Notification.countDocuments(filter),
-    Notification.countDocuments({ userId, isRead: false }),
+    Notification.countDocuments({ userId, isRead: false, deletedAt: null }),
   ]);
   return { items, total, unread, page: query.page, limit: query.limit };
 }
 
 export async function markRead(userId: string, notificationId: string) {
-  return Notification.findOneAndUpdate({ _id: notificationId, userId }, { isRead: true }, { returnDocument: "after" });
+  return Notification.findOneAndUpdate({ _id: notificationId, userId, deletedAt: null }, { isRead: true }, { returnDocument: "after" });
 }
 
 export async function markAllRead(userId: string) {
-  await Notification.updateMany({ userId, isRead: false }, { isRead: true });
+  await Notification.updateMany({ userId, isRead: false, deletedAt: null }, { isRead: true });
+}
+
+export async function softDeleteNotification(userId: string, notificationId: string) {
+  const n = await Notification.findOneAndUpdate({ _id: notificationId, userId, deletedAt: null }, { deletedAt: new Date() }, { returnDocument: "after" });
+  if (!n) throw new Error("Not found");
+  return n;
+}
+
+export async function listTrashedNotifications(userId: string) {
+  return Notification.find({ userId, deletedAt: { $ne: null } }).sort({ deletedAt: -1 }).limit(200).lean();
+}
+
+export async function restoreNotification(userId: string, notificationId: string) {
+  const n = await Notification.findOneAndUpdate({ _id: notificationId, userId, deletedAt: { $ne: null } }, { deletedAt: null }, { returnDocument: "after" });
+  if (!n) throw new Error("Not found");
+  return n;
+}
+
+export async function clearNotificationTrash(userId: string) {
+  await Notification.deleteMany({ userId, deletedAt: { $ne: null } });
 }

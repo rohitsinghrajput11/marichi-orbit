@@ -107,7 +107,7 @@ export async function requestLeave(user: AuthUser, data: { from: Date; to: Date;
   if (onBehalf) {
     await notify({ userIds: [forUser], orgId: user.orgId, type: "general", title: `${user.name} added ${data.halfDay ? "half a day" : `${days} day${days === 1 ? "" : "s"}`} of leave for you (${range})` });
   } else {
-    await notify({ userIds: await approversFor({ orgId: user.orgId }, user.id), orgId: user.orgId, type: "general", title: `${user.name} requested ${data.halfDay ? "half a day" : `${days} day${days === 1 ? "" : "s"}`} of ${data.type ?? "vacation"} leave (${range})`, message: data.note });
+    await notify({ userIds: await approversFor({ orgId: user.orgId }, user.id), orgId: user.orgId, type: "leave_requested", entityType: "Leave", entityId: leave._id, title: `${user.name} requested ${data.halfDay ? "half a day" : `${days} day${days === 1 ? "" : "s"}`} of ${data.type ?? "vacation"} leave (${range})`, message: data.note });
   }
   return present(leave.toObject(), days);
 }
@@ -148,4 +148,19 @@ export async function onLeave(orgId: any, day: Date) {
   const d = utcDay(day);
   const leaves = await Leave.find({ orgId, status: "approved", halfDay: false, from: { $lte: d }, to: { $gte: d } }).select("userId").lean();
   return new Set(leaves.map((l) => l.userId.toString()));
+}
+
+export async function myLeaveStats(user: AuthUser) {
+  if (user.isExternal) throw new HttpError(403, "Not allowed");
+  const year = new Date().getUTCFullYear();
+  const from = new Date(Date.UTC(year, 0, 1));
+  const to = new Date(Date.UTC(year, 11, 31));
+  const leaves = await Leave.find({ orgId: user.orgId, userId: user.id, status: "approved", from: { $lte: to }, to: { $gte: from } }).lean();
+  let usedDays = 0;
+  for (const l of leaves as any[]) {
+    usedDays += l.halfDay ? 0.5 : await workingDays(user.orgId, l.from, l.to);
+  }
+  const { User } = await import("../users/user.model.js");
+  const me = await User.findById(user.id).select("leaveEntitlementDaysPerYear").lean();
+  return { usedDays, entitlement: (me as any)?.leaveEntitlementDaysPerYear };
 }

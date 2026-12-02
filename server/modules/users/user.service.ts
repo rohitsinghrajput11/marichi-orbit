@@ -142,7 +142,7 @@ export async function updateUser(user: AuthUser, userId: string, data: any) {
   const before = target.toObject();
   const fields = userId === user.id && !(await can(user, "user.update"))
     ? ["name", "phone", "avatar", "emailNotifications"]
-    : ["name", "phone", "avatar", "designation", "department", "capacityHoursPerWeek", "isClientAdmin", ...(userId === user.id ? ["emailNotifications"] : [])];
+    : ["name", "phone", "avatar", "designation", "department", "capacityHoursPerWeek", "leaveEntitlementDaysPerYear", "isClientAdmin", ...(userId === user.id ? ["emailNotifications"] : [])];
   for (const field of fields) {
     if (data[field] !== undefined) target.set(field, data[field]);
   }
@@ -204,4 +204,39 @@ export async function revokeSessions(user: AuthUser, userId: string) {
   if (!(await User.exists({ _id: userId, orgId: user.orgId }))) throw new HttpError(404, "User not found");
   await revokeAllSessions(userId);
   await recordAudit({ user, action: "user.sessions_revoked", entityType: "User", entityId: userId });
+}
+
+export async function forcePasswordReset(user: AuthUser, userId: string) {
+  await authorize(user, "user.update");
+  if (userId === user.id) throw new HttpError(422, "You cannot force-reset your own password");
+  const target = await User.findOne({ _id: userId, orgId: user.orgId, status: "active", isExternal: false });
+  if (!target) throw new HttpError(404, "Active internal user not found");
+  const { createUserToken } = await import("../auth/auth.service.js");
+  const token = await createUserToken(target._id, "password_reset", 24 * 60);
+  await sendEmail(target.email, "Password reset requested for your Marichi Orbit account", `${APP_URL}/reset-password?token=${token}\n\nThis link was sent by an administrator. It expires in 24 hours.`);
+  await recordAudit({ user, action: "user.force_password_reset", entityType: "User", entityId: target._id });
+}
+
+export async function exportUsers(user: AuthUser, query: any) {
+  await authorize(user, "user.view");
+  const filter: Record<string, any> = { orgId: user.orgId };
+  if (query.status) filter.status = query.status;
+  if (query.isExternal !== undefined) filter.isExternal = query.isExternal === "true";
+  const users = await User.find(filter).sort({ name: 1 }).lean();
+  const rows = [
+    ["Name", "Email", "Designation", "Department", "Status", "External", "Capacity (h/wk)", "Leave Entitlement (days/yr)", "Last Login", "Created"],
+    ...users.map((u: any) => [
+      u.name,
+      u.email,
+      u.designation ?? "",
+      u.department ?? "",
+      u.status,
+      u.isExternal ? "Yes" : "No",
+      u.capacityHoursPerWeek ?? 40,
+      u.leaveEntitlementDaysPerYear ?? "",
+      u.lastLoginAt ? new Date(u.lastLoginAt).toISOString().slice(0, 10) : "",
+      new Date(u.createdAt).toISOString().slice(0, 10),
+    ]),
+  ];
+  return rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
 }

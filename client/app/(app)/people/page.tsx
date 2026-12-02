@@ -1,10 +1,10 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Textarea, formatDateTime } from "@/components/ui";
 import { ImportModal } from "@/components/import-modal";
-import { api, type Paged } from "@/lib/api";
+import { api, download, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
 import type { Client, Project, Role, User, Workspace } from "@/lib/types";
@@ -13,6 +13,81 @@ type RoleRow = Role & { baseRoleCode?: string };
 type StatusAction = "suspend" | "activate" | "deactivate";
 
 const LIMIT = 25;
+
+function AssignRoleModal({ user, onClose, onDone }: { user: User; onClose: () => void; onDone: () => void }) {
+  const roles = useApi<RoleRow[]>("/admin/roles");
+  const workspaces = useApi<Workspace[]>("/workspaces", { status: "active" });
+  const clients = useApi<Client[]>("/clients", { status: "active" });
+  const projects = useApi<Paged<Project>>("/projects", { limit: 500 });
+  const [form, setForm] = useState({ roleId: "", scopeType: "organization", scopeId: "" });
+  const { busy, error, run } = useAction();
+
+  const activeRoles = (roles.data ?? []).filter((r) => r.status === "active");
+  const role = activeRoles.find((r) => r._id === form.roleId);
+
+  function defaultScope(r?: RoleRow) {
+    if (!r) return "organization";
+    if (r.tier === "T1") return "organization";
+    if (r.tier === "T2") return r.isExternal ? "client" : "workspace";
+    return "project";
+  }
+
+  const scopeOptions =
+    form.scopeType === "workspace"
+      ? (workspaces.data ?? []).map((w) => ({ value: w._id, label: w.name }))
+      : form.scopeType === "client"
+        ? (clients.data ?? []).map((c) => ({ value: c._id, label: c.name }))
+        : form.scopeType === "project"
+          ? (projects.data?.items ?? []).map((p) => ({ value: p._id, label: `${p.code} · ${p.name}` }))
+          : [];
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      await api("/admin/role-bindings", {
+        body: {
+          userId: user._id,
+          roleId: form.roleId,
+          scopeType: form.scopeType,
+          scopeId: form.scopeType === "organization" ? undefined : form.scopeId || undefined,
+        },
+      });
+      onDone();
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`Assign role to ${user.name}`}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Role">
+          <Select
+            value={form.roleId}
+            onChange={(e) => {
+              const next = activeRoles.find((r) => r._id === e.target.value);
+              setForm({ roleId: e.target.value, scopeType: defaultScope(next), scopeId: "" });
+            }}
+            required
+            placeholder={roles.loading ? "Loading…" : "Select a role"}
+            options={activeRoles.map((r) => ({ value: r._id, label: `${r.name} (${r.code} · ${r.tier})` }))}
+          />
+        </Field>
+        <Field label="Scope">
+          <Select value={form.scopeType} onChange={(e) => setForm({ ...form, scopeType: e.target.value, scopeId: "" })} options={["organization", "workspace", "client", "project"]} />
+        </Field>
+        {form.scopeType !== "organization" && (
+          <Field label={`Select ${form.scopeType}`}>
+            <Select value={form.scopeId} onChange={(e) => setForm({ ...form, scopeId: e.target.value })} required placeholder={`Select a ${form.scopeType}`} options={scopeOptions} />
+          </Field>
+        )}
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Assigning…" : "Assign role"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 function defaultScope(role?: RoleRow) {
   if (!role) return "organization";
@@ -135,6 +210,7 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
     department: user.department ?? "",
     phone: user.phone ?? "",
     capacityHoursPerWeek: user.capacityHoursPerWeek?.toString() ?? "",
+    leaveEntitlementDaysPerYear: (user as any).leaveEntitlementDaysPerYear?.toString() ?? "",
     isClientAdmin: !!user.isClientAdmin,
   });
   const { busy, error, run } = useAction();
@@ -149,6 +225,7 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
           department: form.department,
           phone: form.phone,
           capacityHoursPerWeek: form.capacityHoursPerWeek === "" ? undefined : Number(form.capacityHoursPerWeek),
+          leaveEntitlementDaysPerYear: form.leaveEntitlementDaysPerYear === "" ? undefined : Number(form.leaveEntitlementDaysPerYear),
           ...(user.isExternal ? { isClientAdmin: form.isClientAdmin } : {}),
         },
       });
@@ -171,6 +248,11 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
         <Field label="Capacity (hours/week)">
           <Input type="number" min={0} max={80} value={form.capacityHoursPerWeek} onChange={(e) => setForm({ ...form, capacityHoursPerWeek: e.target.value })} />
         </Field>
+        {!user.isExternal && (
+          <Field label="Leave entitlement (days/year)" hint="e.g. 20 for 20 days annual leave">
+            <Input type="number" min={0} max={365} value={form.leaveEntitlementDaysPerYear} onChange={(e) => setForm({ ...form, leaveEntitlementDaysPerYear: e.target.value })} placeholder="Not set" />
+          </Field>
+        )}
       </div>
       {user.isExternal && (
         <label className="flex items-center gap-2">
@@ -241,6 +323,7 @@ export default function PeoplePage() {
   const { data, error, loading, reload } = useApi<Paged<User>>("/users", { status, isExternal: external, search, page, limit: LIMIT });
   const [modal, setModal] = useState<"invite" | "bulk" | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
+  const [assigningRole, setAssigningRole] = useState<User | null>(null);
   const [statusAction, setStatusAction] = useState<{ user: User; action: StatusAction } | null>(null);
   const rowAction = useAction();
   const [notice, setNotice] = useState<string | null>(null);
@@ -254,20 +337,30 @@ export default function PeoplePage() {
       reload();
     });
 
+  const exportCsv = () =>
+    rowAction.run(() => download("/users/export", `people-${new Date().toISOString().slice(0, 10)}.csv`, { status, isExternal: external }));
+
   return (
     <div>
       <PageHeader
         title="People"
         description="Everyone in your organization, including client and vendor users."
         actions={
-          can("user.invite") && (
-            <>
-              <Button variant="secondary" onClick={() => setModal("bulk")}>
-                Bulk upload
+          <>
+            {can("user.view") && (
+              <Button variant="secondary" disabled={rowAction.busy} onClick={exportCsv}>
+                <Download className="size-4" /> Export CSV
               </Button>
-              <Button onClick={() => setModal("invite")}>Invite user</Button>
-            </>
-          )
+            )}
+            {can("user.invite") && (
+              <>
+                <Button variant="secondary" onClick={() => setModal("bulk")}>
+                  Bulk upload
+                </Button>
+                <Button onClick={() => setModal("invite")}>Invite user</Button>
+              </>
+            )}
+          </>
         }
       />
       <div className="mb-4 flex flex-wrap gap-2">
@@ -346,9 +439,19 @@ export default function PeoplePage() {
                       Edit
                     </Button>
                   )}
+                  {can("user.update") && (
+                    <Button size="sm" variant="ghost" onClick={() => setAssigningRole(u)}>
+                      Assign role
+                    </Button>
+                  )}
                   {u.status === "invited" && can("user.invite") && (
                     <Button size="sm" variant="ghost" disabled={rowAction.busy} onClick={() => quick(`/users/${u._id}/resend-invitation`, `Invitation re-sent to ${u.email}`)}>
                       Resend
+                    </Button>
+                  )}
+                  {u.status === "active" && !u.isExternal && can("user.update") && u._id !== me?.user._id && (
+                    <Button size="sm" variant="ghost" disabled={rowAction.busy} onClick={() => confirm(`Send a password reset email to ${u.name}?`) && quick(`/users/${u._id}/force-password-reset`, `Password reset email sent to ${u.email}`)}>
+                      Force reset
                     </Button>
                   )}
                   {can("user.deactivate") && u._id !== me?.user._id && (
@@ -425,6 +528,16 @@ export default function PeoplePage() {
           />
         )}
       </Modal>
+      {assigningRole && (
+        <AssignRoleModal
+          user={assigningRole}
+          onClose={() => setAssigningRole(null)}
+          onDone={() => {
+            setAssigningRole(null);
+            setNotice(`Role assigned to ${assigningRole.name}`);
+          }}
+        />
+      )}
       <Modal open={!!statusAction} onClose={() => setStatusAction(null)} title={statusAction ? `${statusAction.action === "activate" ? "Activate" : statusAction.action === "suspend" ? "Suspend" : "Deactivate"} user` : ""}>
         {statusAction && <StatusForm user={statusAction.user} action={statusAction.action} onDone={reload} />}
       </Modal>

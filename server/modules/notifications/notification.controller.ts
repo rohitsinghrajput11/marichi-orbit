@@ -15,3 +15,22 @@ export async function markAllRead(req: Request, res: Response) {
   await notificationService.markAllRead(req.user!.id);
   res.status(204).end();
 }
+
+export async function softDelete(req: Request, res: Response) {
+  await notificationService.softDeleteNotification(req.user!.id, String(req.params.notificationId));
+  res.status(204).end();
+}
+
+export async function listTrash(req: Request, res: Response) {
+  res.json(await notificationService.listTrashedNotifications(req.user!.id));
+}
+
+export async function restoreFromTrash(req: Request, res: Response) {
+  await notificationService.restoreNotification(req.user!.id, String(req.params.notificationId));
+  res.status(204).end();
+}
+
+export async function clearTrash(req: Request, res: Response) {
+  await notificationService.clearNotificationTrash(req.user!.id);
+  res.status(204).end();
+}
