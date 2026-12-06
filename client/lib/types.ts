@@ -14,6 +14,7 @@ export type User = {
   department?: string;
   phone?: string;
   capacityHoursPerWeek?: number;
+  leaveEntitlementDaysPerYear?: number;
   emailNotifications?: boolean;
   mfaEnabled?: boolean;
   lastLoginAt?: string;

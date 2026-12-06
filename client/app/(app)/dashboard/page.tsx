@@ -389,14 +389,8 @@ function AiTeammatesWidget() {
     { name: "Project Manager", role: "Sprint Operations", component: ProjectMini, tag: "Sprints" },
   ];
 
-  const handleAsk = (query: string) => {
-    if (query.includes("blocker")) {
-      setResponse("Scanning project items... 1 blocker detected on Marketing landing page copy approval: awaiting API credentials from Sarah Connor. An action-required email has been sent.");
-    } else if (query.includes("client")) {
-      setResponse("Client Portal status: External clients are onboarded with Passwordless OTP access. 1 deliverable awaiting review in Acme Corp workspace.");
-    } else {
-      setResponse("Work Graph analysis: All sprint milestones are on schedule. Team velocity is at 94% with 0 overdue items this cycle.");
-    }
+  const handleAsk = (_query: string) => {
+    setResponse("__coming_soon__");
   };
 
   const currentAgent = agents.find((a) => a.name === activeAgent) ?? agents[0];
@@ -469,13 +463,9 @@ function AiTeammatesWidget() {
           </button>
         </div>
 
-        {response && (
-          <div className="mt-3.5 rounded-2xl border border-accent/25 bg-accent-soft/50 p-4 text-xs leading-relaxed text-foreground shadow-xs">
-            <div className="flex items-center gap-2 font-bold text-accent mb-1.5">
-              <span>✨ {activeAgent}</span>
-              <span className="text-[10px] text-muted font-normal">Work Graph reasoning · just now</span>
-            </div>
-            <p className="text-[12.5px] leading-relaxed">{response}</p>
+        {response === "__coming_soon__" && (
+          <div className="mt-3.5 rounded-2xl border border-border bg-surface-2/60 p-4 text-xs leading-relaxed text-muted">
+            <p className="text-[12.5px]">AI Teammates are coming soon. This feature is not yet connected to a live backend.</p>
           </div>
         )}
       </div>

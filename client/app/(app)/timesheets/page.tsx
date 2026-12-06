@@ -14,6 +14,7 @@ type UnlockRow = QueueRow & { status: string; weekStart: string; weekEnd: string
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const STATUS_TONE: Record<string, string> = { draft: "gray", submitted: "amber", approved: "green", rejected: "red", partially_approved: "amber" };
 
 function iso(value: number | string) {
   return new Date(value).toISOString().slice(0, 10);
@@ -140,7 +141,7 @@ function MyWeek({ date, setDate }: { date: string; setDate: (d: string) => void 
         <Card className="p-4">
           <div className="text-xs text-muted">Status</div>
           <div className="mt-2">
-            <Badge>{sheet.status}</Badge>
+            <Badge tone={STATUS_TONE[sheet.status]}>{sheet.status === "partially_approved" ? "Partially approved" : sheet.status}</Badge>
           </div>
           {sheet.submittedAt && <div className="mt-1 text-xs text-muted">Submitted {formatDateTime(sheet.submittedAt)}</div>}
         </Card>
@@ -309,7 +310,7 @@ function History({ onOpen }: { onOpen: (weekStart: string) => void }) {
           <tr key={t._id}>
             <Td className="font-medium">{weekLabel(t)}</Td>
             <Td>
-              <Badge>{t.status}</Badge>
+              <Badge tone={STATUS_TONE[t.status]}>{t.status === "partially_approved" ? "Partially approved" : t.status}</Badge>
             </Td>
             <Td className="text-muted">{formatDateTime(t.submittedAt)}</Td>
             <Td className="text-right">
@@ -389,7 +390,7 @@ function Unlock() {
             <Td className="text-muted">{t.projects.join(", ") || "—"}</Td>
             <Td className="tabular-nums">{t.hours}h</Td>
             <Td>
-              <Badge>{t.status}</Badge>
+              <Badge tone={STATUS_TONE[t.status]}>{t.status === "partially_approved" ? "Partially approved" : t.status}</Badge>
             </Td>
             <Td>
               <div className="flex justify-end gap-1.5">

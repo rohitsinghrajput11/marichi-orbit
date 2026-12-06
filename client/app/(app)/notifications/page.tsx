@@ -44,6 +44,7 @@ export default function NotificationsPage() {
     action.run(async () => {
       await api(`/notifications/${n._id}`, { method: "DELETE" });
       await reload();
+      window.dispatchEvent(new CustomEvent("notification-trashed"));
     });
 
   const handleLeaveDecision = (leaveId: string, decision: "approved" | "rejected", notifId: string) =>

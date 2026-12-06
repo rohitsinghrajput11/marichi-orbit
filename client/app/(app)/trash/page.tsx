@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, FileText, FolderArchive, ListTodo, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Card, Empty, ErrorText, PageHeader, Select, Spinner, Tabs, formatDateTime } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/use-api";
@@ -42,6 +42,12 @@ export default function TrashPage() {
   const { data, error, loading, reload } = useApi<Trash>("/trash", { days });
   const notifications = useApi<TrashedNotification[]>("/notifications/trash");
   const action = useAction();
+
+  useEffect(() => {
+    const handler = () => notifications.reload();
+    window.addEventListener("notification-trashed", handler);
+    return () => window.removeEventListener("notification-trashed", handler);
+  }, [notifications.reload]);
   const [notice, setNotice] = useState<string | null>(null);
 
   const restore = (path: string, label: string) =>

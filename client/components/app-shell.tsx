@@ -283,6 +283,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
 
   const adminNavItems: NavItem[] = [
+    { href: "/admin", label: "Admin overview", icon: Gauge, show: (c) => c("user.view") },
     { href: "/workspaces", label: "Workspaces", icon: BriefcaseBusiness, show: (_, int) => int },
     { href: "/clients", label: "Clients", icon: Building2, show: (_, int) => int },
     { href: "/proposals", label: "Proposals", icon: FileSignature, show: (_, int) => int },

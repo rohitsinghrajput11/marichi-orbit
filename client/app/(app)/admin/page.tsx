@@ -1,13 +1,13 @@
 "use client";
 
-import { AlertTriangle, CalendarOff, Clock, Users } from "lucide-react";
+import { Activity, AlertTriangle, CalendarOff, Clock, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { Badge, Button, Card, Empty, ErrorText, PageHeader, Spinner, Stat, formatDate, formatDateTime, labelize } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/use-api";
 
 type Overview = {
-  pendingLeaves: { _id: string; name: string; designation?: string; from: string; to: string; type: string; halfDay: boolean; note?: string }[];
+  pendingLeaves: { _id: string; name: string; designation?: string; from: string; to: string; type: string; halfDay: boolean; note?: string; days: number; usedDays: number; entitlement?: number }[];
   pendingTimesheets: { _id: string; name: string; weekStart: string; weekEnd: string; submittedAt?: string }[];
   userCounts: { active: number; invited: number; suspended: number; deactivated: number };
   neverLoggedIn: { _id: string; name: string; email: string; status: string; createdAt: string }[];
@@ -69,9 +69,14 @@ export default function AdminOverviewPage() {
                 <span className="font-medium">{l.name}</span>
                 {l.designation && <span className="ml-1.5 text-xs text-muted">{l.designation}</span>}
                 <div className="text-xs text-muted">
-                  {l.halfDay ? "Half day" : `${formatDate(l.from)}${l.from !== l.to ? ` – ${formatDate(l.to)}` : ""}`} · {labelize(l.type)}
+                  {l.halfDay ? "Half day" : `${formatDate(l.from)}${l.from !== l.to ? ` – ${formatDate(l.to)}` : ""}`} · {l.halfDay ? "0.5" : l.days} day{l.days === 1 ? "" : "s"} · {labelize(l.type)}
                   {l.note ? ` · "${l.note}"` : ""}
                 </div>
+                {l.entitlement !== undefined && (
+                  <div className={`text-xs mt-0.5 ${l.usedDays >= l.entitlement ? "text-danger font-medium" : "text-muted"}`}>
+                    {l.usedDays} / {l.entitlement} days used this year ({Math.max(0, l.entitlement - l.usedDays)} remaining)
+                  </div>
+                )}
               </div>
               <div className="flex gap-1">
                 <Button size="sm" variant="accent" disabled={action.busy} onClick={() => decideLeave(l._id, "approved")}>Approve</Button>
@@ -144,6 +149,15 @@ export default function AdminOverviewPage() {
           ))
         )}
       </Section>
+
+      <div className="flex flex-wrap gap-3 pt-2">
+        <Link href="/admin/activity" className="flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium hover:bg-surface-2 transition-colors">
+          <Activity className="size-4 text-muted" /> Activity log
+        </Link>
+        <Link href="/admin/roles" className="flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium hover:bg-surface-2 transition-colors">
+          <ShieldCheck className="size-4 text-muted" /> Roles & permissions
+        </Link>
+      </div>
     </div>
   );
 }

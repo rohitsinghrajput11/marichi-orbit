@@ -213,7 +213,12 @@ export async function forcePasswordReset(user: AuthUser, userId: string) {
   if (!target) throw new HttpError(404, "Active internal user not found");
   const { createUserToken } = await import("../auth/auth.service.js");
   const token = await createUserToken(target._id, "password_reset", 24 * 60);
-  await sendEmail(target.email, "Password reset requested for your Marichi Orbit account", `${APP_URL}/reset-password?token=${token}\n\nThis link was sent by an administrator. It expires in 24 hours.`);
+  const resetUrl = `${APP_URL}/reset-password?token=${token}`;
+  await sendEmail(
+    target.email,
+    "Password reset requested for your Marichi Orbit account",
+    `<p>Hi ${target.name},</p><p>An administrator has requested a password reset for your Marichi Orbit account.</p><p><a href="${resetUrl}" style="display:inline-block;padding:10px 20px;background:#4f46e5;color:#fff;border-radius:6px;text-decoration:none;font-weight:600;">Reset your password</a></p><p style="color:#6b7280;font-size:13px;">This link expires in 24 hours. If you did not expect this, contact your administrator.</p>`,
+  );
   await recordAudit({ user, action: "user.force_password_reset", entityType: "User", entityId: target._id });
 }
 
