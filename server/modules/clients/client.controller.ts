@@ -1,6 +1,10 @@
 import type { Request, Response } from "express";
 import * as clientService from "./client.service.js";
 
+export async function listClientUsers(req: Request, res: Response) {
+  res.json(await clientService.listClientUsers(req.user!, String(req.params.clientId)));
+}
+
 export async function listClients(req: Request, res: Response) {
   res.json(await clientService.listClients(req.user!, req.validatedQuery));
 }

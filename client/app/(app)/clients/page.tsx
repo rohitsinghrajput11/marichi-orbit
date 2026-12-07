@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, Sparkles, Upload } from "lucide-react";
+import { Mail, Sparkles, Upload, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ExportButton, ImportModal } from "@/components/import-modal";
@@ -253,6 +253,36 @@ function Contracts({ client, onChange }: { client: Client; onChange: (c: Client)
   );
 }
 
+function ClientUsers({ clientId }: { clientId: string }) {
+  const { data, loading, error } = useApi<{ _id: string; name: string; email: string; status: string; isClientAdmin?: boolean; lastLoginAt?: string }[]>(`/clients/${clientId}/users`);
+  if (loading) return null;
+  if (error) return null;
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
+        <UserCheck className="size-3.5" /> Platform users ({data?.length ?? 0})
+      </div>
+      {!data?.length ? (
+        <div className="text-muted text-sm">No users have logged in via this client yet.</div>
+      ) : (
+        <div className="divide-y rounded-md border">
+          {data.map((u) => (
+            <div key={u._id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+              <span className="font-medium">{u.name}</span>
+              {u.isClientAdmin && <Badge tone="blue">Admin</Badge>}
+              <span className="text-xs text-muted">{u.email}</span>
+              <span className="ml-auto flex items-center gap-2">
+                <Badge>{u.status}</Badge>
+                {u.lastLoginAt && <span className="text-xs text-muted">Last login {new Date(u.lastLoginAt).toLocaleDateString()}</span>}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ClientDetail({ id, onEdit, onChanged }: { id: string; onEdit: (c: Client) => void; onChanged: () => void }) {
   const { can } = useAuth();
   const { data, error, loading, reload, setData } = useApi<Client>(`/clients/${id}`);
@@ -312,6 +342,7 @@ function ClientDetail({ id, onEdit, onChanged }: { id: string; onEdit: (c: Clien
         )}
       </div>
       {data.contracts !== undefined && <Contracts client={data} onChange={(c) => setData({ ...data, contracts: c.contracts })} />}
+      <ClientUsers clientId={id} />
       <div>
         <div className="mb-2 text-xs font-medium text-muted">Projects</div>
         {!data.projects?.length ? (

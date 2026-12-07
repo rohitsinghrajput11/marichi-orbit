@@ -321,6 +321,8 @@ export default function PeoplePage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<Paged<User>>("/users", { status, isExternal: external, search, page, limit: LIMIT });
+  const clientsData = useApi<Client[]>("/clients", { status: "active" });
+  const clientMap = Object.fromEntries((clientsData.data ?? []).map((c) => [c._id, c.name]));
   const [modal, setModal] = useState<"invite" | "bulk" | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [assigningRole, setAssigningRole] = useState<User | null>(null);
@@ -415,7 +417,7 @@ export default function PeoplePage() {
       {loading ? (
         <Spinner />
       ) : (
-        <Table head={["Name", "Email", "Designation", "Department", "External", "Status", "Last login", ""]} empty={!data?.items.length}>
+        <Table head={["Name", "Email", "Designation", "Department", "Client", "Status", "Last login", ""]} empty={!data?.items.length}>
           {data?.items.map((u) => (
             <tr key={u._id}>
               <Td>
@@ -427,7 +429,16 @@ export default function PeoplePage() {
               <Td className="text-muted">{u.email}</Td>
               <Td>{u.designation || "—"}</Td>
               <Td>{u.department || "—"}</Td>
-              <Td>{u.isExternal ? <Badge tone="blue">{u.isClientAdmin ? "Client admin" : "External"}</Badge> : <span className="text-muted">—</span>}</Td>
+              <Td>
+                {u.isExternal ? (
+                  <div className="flex flex-col gap-0.5">
+                    <Badge tone="blue">{u.isClientAdmin ? "Client admin" : "External"}</Badge>
+                    {u.clientId && clientMap[u.clientId] && <span className="text-xs text-muted">{clientMap[u.clientId]}</span>}
+                  </div>
+                ) : (
+                  <span className="text-muted">—</span>
+                )}
+              </Td>
               <Td>
                 <Badge>{u.status}</Badge>
               </Td>

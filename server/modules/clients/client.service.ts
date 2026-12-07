@@ -46,6 +46,14 @@ async function present(user: AuthUser, client: any) {
   return { ...rest, contracts: (contracts ?? []).map((c: any) => ({ ...c, value: c.value?.toString() })) };
 }
 
+export async function listClientUsers(user: AuthUser, clientId: string) {
+  if (!(await canViewClient(user, clientId))) throw new HttpError(403, "Not allowed");
+  return User.find({ orgId: user.orgId, clientId, isExternal: true, status: { $nin: ["deactivated"] } })
+    .select("name email status isClientAdmin lastLoginAt createdAt")
+    .sort({ name: 1 })
+    .lean();
+}
+
 export async function listClients(user: AuthUser, query: any) {
   const filter: Record<string, any> = { orgId: user.orgId };
   if (query.status) filter.status = query.status;
