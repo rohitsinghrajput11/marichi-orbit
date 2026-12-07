@@ -274,7 +274,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     .join(" · ");
 
   const primaryNavItems: NavItem[] = [
-    { href: "/dashboard", label: "Home", icon: Home },
+    { href: "/dashboard", label: "Home", icon: Home, show: (_, int) => int },
+    { href: "/portal", label: "My portal", icon: Home, show: (_, int) => !int },
     { href: "/my-work", label: "My tasks", icon: CheckCircle2 },
     { href: "/notifications", label: "Inbox", icon: Bell, badge: unread },
     { href: "/projects", label: "Projects", icon: FolderKanban },

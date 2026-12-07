@@ -11,6 +11,7 @@ router.use(requireAuth);
 router.get("/", validate(schema.listClientsSchema, "query"), controller.listClients);
 router.post("/", validate(schema.createClientSchema), controller.createClient);
 router.post("/send-invites", controller.sendPendingInvites);
+router.get("/:clientId/users", controller.listClientUsers);
 router.get("/:clientId", controller.getClient);
 router.post("/:clientId/send-invite", controller.sendClientInvite);
 router.patch("/:clientId", validate(schema.updateClientSchema), controller.updateClient);

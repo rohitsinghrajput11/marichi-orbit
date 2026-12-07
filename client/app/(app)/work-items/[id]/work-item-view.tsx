@@ -11,7 +11,7 @@ import { useAction, useApi } from "@/lib/use-api";
 import { PRIORITIES, WORK_ITEM_STATUSES, type Attachment, type Comment, type Ref, type TimeLog, type User, type WorkItem } from "@/lib/types";
 
 type FieldDef = { key: string; label: string; type: string; options?: string[]; required?: boolean };
-type Detail = WorkItem & { watcherIds?: string[]; archivedAt?: string; convertedToId?: string; clientDecision?: string; customFields?: Record<string, unknown>; customFieldDefs?: FieldDef[] };
+type Detail = WorkItem & { watcherIds?: string[]; archivedAt?: string; convertedToId?: string; clientDecision?: string; customFields?: Record<string, unknown>; customFieldDefs?: FieldDef[]; milestoneId?: string | Ref | null };
 type Person = { _id: string; name: string; email?: string };
 type CommentRow = Comment & { mentionIds?: Ref[] };
 type ProjectRow = { _id: string; name: string; code: string; type: string };
@@ -606,6 +606,8 @@ function EditableTitle({ value, onSave, disabled }: { value: string; onSave: (v:
 }
 
 function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, onComplete }: { item: Detail; people: Person[]; clients: { _id: string; name: string }[]; external: boolean; disabled: boolean; onSave: (patch: Record<string, unknown>) => void; onBlock: () => void; onComplete: () => void }) {
+  const milestones = useApi<{ _id: string; name: string; status: string }[]>(!external ? `/projects/${item.projectId}/milestones` : null);
+  const milestoneOptions = (milestones.data ?? []).filter((m) => m.status !== "cancelled").map((m) => ({ value: m._id, label: m.name }));
   const assignee = idOf(item.assigneeId);
   const statuses = WORK_ITEM_STATUSES.includes(item.status) ? WORK_ITEM_STATUSES : [...WORK_ITEM_STATUSES, item.status];
   const assigneeOptions = people.map((p) => ({ value: p._id, label: p.name }));
@@ -637,6 +639,17 @@ function Sidebar({ item, people, clients, external, disabled, onSave, onBlock, o
       <Field label="Assignee">
         <Select value={assignee} disabled={disabled || external} options={assigneeOptions} placeholder="Unassigned" onChange={(e) => onSave({ assigneeId: e.target.value || null })} />
       </Field>
+      {!external && milestoneOptions.length > 0 && (
+        <Field label="Milestone">
+          <Select
+            value={idOf(item.milestoneId) ?? ""}
+            disabled={disabled}
+            options={milestoneOptions}
+            placeholder="None"
+            onChange={(e) => onSave({ milestoneId: e.target.value || null })}
+          />
+        </Field>
+      )}
       {!external && (
         <Field label="Client" hint="The client is notified when this item is completed">
           <Select
