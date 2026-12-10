@@ -31,7 +31,7 @@ export default function LoginPage() {
     const ssoError = params.get("ssoError");
     if (ssoCode || ssoError) window.history.replaceState(null, "", "/login");
     if (ssoError) setError(ssoError);
-    if (ssoCode) run(async () => handleResult(await api<LoginResult>("/auth/sso/exchange", { body: { code: ssoCode } })));
+    if (ssoCode) run(async () => finish(await api<Tokens>("/auth/sso/exchange", { body: { code: ssoCode } })));
   }, []);
 
   const login = (e: React.FormEvent) => {
