@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/v1/:path*",
-      "destination": "https://your-render-app.onrender.com/api/v1/:path*"
+      "destination": "https://marichi-orbit-server.onrender.com/api/v1/:path*"
     }
   ]
 }

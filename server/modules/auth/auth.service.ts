@@ -157,13 +157,6 @@ export async function verifyClientOtp(email: string, code: string, ip?: string, 
 }
 
 export async function completeLogin(user: any, ip?: string, userAgent?: string, metadata?: Record<string, unknown>) {
-  if (user.mfaEnabled) {
-    return { mfaRequired: true, mfaToken: await createMfaToken(user._id) };
-  }
-  if (await requiresMfa(user)) {
-    return { mfaSetupRequired: true, mfaToken: await createMfaToken(user._id) };
-  }
-
   await recordAudit({ orgId: user.orgId, action: "auth.login", entityType: "User", entityId: user._id, ...(metadata ? { metadata } : {}), ...(ip ? { ip } : {}) });
   return createSession(user, ip, userAgent);
 }
@@ -335,5 +328,5 @@ export async function acceptInvitation(token: string, password: string, name?: s
   if (name) user.name = name;
   await user.save();
   await recordAudit({ orgId: user.orgId, action: "user.invitation_accepted", entityType: "User", entityId: user._id });
-  return { email: user.email, mfaSetupRequired: await requiresMfa(user) };
+  return { email: user.email };
 }
