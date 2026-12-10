@@ -17,16 +17,24 @@ export const emailDriver = () => {
 
 export type Attachment = { filename: string; content: Buffer; contentType?: string };
 
-async function sendViaMarichiTalks(to: string, subject: string, html: string) {
+async function sendViaMarichiTalks(to: string, subject: string, body: string) {
   const fromEmail = process.env.EMAIL_FROM_ADDRESS ?? "no-reply@marichipulse.com";
   const fromName = process.env.EMAIL_FROM_NAME ?? "Marichi Orbit";
+  const slug = process.env.EMAIL_TEMPLATE_SLUG ?? "marichi-talks-template";
   const res = await fetch("https://api.marichitalks.com/api/email/v1/emails", {
     method: "POST",
     headers: {
       "Authorization": `Bearer ${process.env.MARICHI_EMAIL_KEY}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": `orbit-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     },
-    body: JSON.stringify({ from: { email: fromEmail, name: fromName }, to, subject, html }),
+    body: JSON.stringify({
+      from: { email: fromEmail, name: fromName },
+      to,
+      subject,
+      template: { slug },
+      values: { subject, body },
+    }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -57,7 +65,7 @@ export async function deliverEmail(to: string, subject: string, body = "", attac
   const html = toHtml(subject, body);
   try {
     if (driver === "marichi") {
-      await sendViaMarichiTalks(to, subject, html);
+      await sendViaMarichiTalks(to, subject, body);
     } else {
       await sendViaSMTP(to, subject, body, html, attachments, options.replyTo);
     }
