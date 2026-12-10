@@ -4,6 +4,7 @@ import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { createUserToken, revokeAllSessions } from "../auth/auth.service.js";
 import { notify, sendEmail } from "../notifications/notification.service.js";
+import { inviteEmail, forcePasswordResetEmail } from "../notifications/email-templates.js";
 import { Project } from "../projects/project.model.js";
 import { authorize, can } from "../roles/authorization.service.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
@@ -90,7 +91,10 @@ export async function inviteUser(user: AuthUser, data: any, sendInvite = true) {
 
   if (sendInvite) {
     const token = await createUserToken(invited._id, "invitation", 72 * 60);
-    await sendEmail(invited.email, "You're invited to Marichi Orbit", `${APP_URL}/accept-invitation?token=${token}`);
+    const { Organization } = await import("../organizations/organization.model.js");
+    const org = await Organization.findById(user.orgId).lean();
+    const orgName = org?.name ?? "Marichi Orbit";
+    await sendEmail(invited.email, `You're invited to ${orgName}`, inviteEmail(invited.name, orgName, user.name, `${APP_URL}/accept-invitation?token=${token}`));
   }
   await recordAudit({ user, action: "user.invited", entityType: "User", entityId: invited._id, after: { email: invited.email, role: role.code, scopeType: data.scopeType, scopeId } });
   return invited;
@@ -131,7 +135,10 @@ export async function resendInvitation(user: AuthUser, userId: string) {
   const invited = await User.findOne({ _id: userId, orgId: user.orgId, status: "invited" });
   if (!invited) throw new HttpError(404, "Pending invitation not found");
   const token = await createUserToken(invited._id, "invitation", 72 * 60);
-  await sendEmail(invited.email, "You're invited to Marichi Orbit", `${APP_URL}/accept-invitation?token=${token}`);
+  const { Organization } = await import("../organizations/organization.model.js");
+  const org = await Organization.findById(invited.orgId).lean();
+  const orgName = org?.name ?? "Marichi Orbit";
+  await sendEmail(invited.email, `You're invited to ${orgName}`, inviteEmail(invited.name, orgName, "Marichi Orbit", `${APP_URL}/accept-invitation?token=${token}`));
 }
 
 export async function updateUser(user: AuthUser, userId: string, data: any) {
@@ -214,11 +221,7 @@ export async function forcePasswordReset(user: AuthUser, userId: string) {
   const { createUserToken } = await import("../auth/auth.service.js");
   const token = await createUserToken(target._id, "password_reset", 24 * 60);
   const resetUrl = `${APP_URL}/reset-password?token=${token}`;
-  await sendEmail(
-    target.email,
-    "Password reset requested for your Marichi Orbit account",
-    `<p>Hi ${target.name},</p><p>An administrator has requested a password reset for your Marichi Orbit account.</p><p><a href="${resetUrl}" style="display:inline-block;padding:10px 20px;background:#4f46e5;color:#fff;border-radius:6px;text-decoration:none;font-weight:600;">Reset your password</a></p><p style="color:#6b7280;font-size:13px;">This link expires in 24 hours. If you did not expect this, contact your administrator.</p>`,
-  );
+  await sendEmail(target.email, "Password reset requested for your Marichi Orbit account", forcePasswordResetEmail(target.name, resetUrl));
   await recordAudit({ user, action: "user.force_password_reset", entityType: "User", entityId: target._id });
 }
 

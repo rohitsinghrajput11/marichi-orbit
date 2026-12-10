@@ -17,7 +17,7 @@ export const emailDriver = () => {
 
 export type Attachment = { filename: string; content: Buffer; contentType?: string };
 
-async function sendViaMarichiTalks(to: string, subject: string, body: string) {
+async function sendViaMarichiTalks(to: string, subject: string, html: string) {
   const fromEmail = process.env.EMAIL_FROM_ADDRESS ?? "no-reply@marichipulse.com";
   const fromName = process.env.EMAIL_FROM_NAME ?? "Marichi Orbit";
   const slug = process.env.EMAIL_TEMPLATE_SLUG ?? "marichi-talks-template";
@@ -33,7 +33,7 @@ async function sendViaMarichiTalks(to: string, subject: string, body: string) {
       to,
       subject,
       template: { slug },
-      values: { subject, body },
+      values: { subject, body: html },
     }),
   });
   if (!res.ok) {
@@ -65,7 +65,7 @@ export async function deliverEmail(to: string, subject: string, body = "", attac
   const html = toHtml(subject, body);
   try {
     if (driver === "marichi") {
-      await sendViaMarichiTalks(to, subject, body);
+      await sendViaMarichiTalks(to, subject, html);
     } else {
       await sendViaSMTP(to, subject, body, html, attachments, options.replyTo);
     }

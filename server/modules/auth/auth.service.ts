@@ -6,6 +6,7 @@ import { JWT_SECRET } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { sendEmail } from "../notifications/notification.service.js";
+import { passwordResetEmail, clientOtpEmail } from "../notifications/email-templates.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Client } from "../clients/client.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
@@ -137,7 +138,7 @@ export async function requestClientOtp(email: string) {
     await AuthToken.updateMany({ userId: user._id, purpose: "client_otp", usedAt: null }, { usedAt: new Date() });
     await AuthToken.create({ userId: user._id, purpose: "client_otp", tokenHash: otpHash(user._id, code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
     const { sendEmail } = await import("../notifications/notification.service.js");
-    await sendEmail(user.email, "Your Marichi Orbit login code", `Your one-time login code is ${code}. It expires in 10 minutes.`);
+    await sendEmail(user.email, "Your Marichi Orbit login code", clientOtpEmail(code));
   }
   return generic;
 }
@@ -292,7 +293,7 @@ export async function forgotPassword(email: string) {
   const user = await User.findOne({ email: email.toLowerCase(), status: "active" });
   if (!user || (await tooManyEmails(user._id, "password_reset"))) return;
   const token = await createUserToken(user._id, "password_reset", 30);
-  await sendEmail(user.email, "Reset your Marichi Orbit password", `${APP_URL}/reset-password?token=${token}`);
+  await sendEmail(user.email, "Reset your Marichi Orbit password", passwordResetEmail(user.name, `${APP_URL}/reset-password?token=${token}`));
   await recordAudit({ orgId: user.orgId, action: "auth.password_reset_requested", entityType: "User", entityId: user._id });
 }
 
