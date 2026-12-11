@@ -34,6 +34,17 @@ async function notifyOrgAdmins(orgId: mongoose.Types.ObjectId, title: string, me
   );
 }
 
+function findExistingClient(orgId: mongoose.Types.ObjectId, lead: any) {
+  const conditions: any[] = [];
+  if (lead.email) conditions.push({ email: lead.email.toLowerCase() });
+  if (lead.phone) {
+    const normalizedPhone = lead.phone.replace(/\s+/g, "");
+    conditions.push({ "contacts.phone": normalizedPhone });
+  }
+  if (!conditions.length) return Promise.resolve(null);
+  return Client.findOne({ orgId, $or: conditions }).lean();
+}
+
 export async function handleOpsWebhook(req: Request, res: Response) {
   const secret = process.env.OPS_WEBHOOK_SECRET;
   if (!secret) {
@@ -72,30 +83,32 @@ export async function handleOpsWebhook(req: Request, res: Response) {
 
   if (event === "lead.created" && data?.lead) {
     const lead = data.lead;
-    const existing = await Client.findOne({ orgId, email: lead.email?.toLowerCase() }).lean();
+    const existing = await findExistingClient(orgId, lead);
     if (!existing) {
+      const contact = lead.phone
+        ? [{ name: lead.name ?? "Primary Contact", phone: lead.phone.replace(/\s+/g, ""), email: lead.email?.toLowerCase() || undefined, isPrimary: true }]
+        : undefined;
       const created = await Client.create({
         orgId,
         name: lead.name ?? "Unknown Lead",
-        email: lead.email,
-        billingAddress: lead.city,
+        email: lead.email?.toLowerCase() || undefined,
+        billingAddress: lead.city || undefined,
+        contacts: contact,
       });
       await notifyOrgAdmins(
         orgId,
         "New lead from Marichi Ops",
-        `${lead.name ?? "A lead"}${lead.email ? ` (${lead.email})` : ""}${lead.city ? ` from ${lead.city}` : ""} has been added as a client.`,
+        `${lead.name ?? "A lead"}${lead.phone ? ` (${lead.phone})` : ""}${lead.email ? ` — ${lead.email}` : ""}${lead.city ? ` from ${lead.city}` : ""} has been added as a client.`,
         created._id as mongoose.Types.ObjectId
       );
     }
-  } else if (event === "lead.updated" && data?.lead) {
+  } else if ((event === "lead.stage_changed" || event === "lead.updated") && data?.lead) {
     const lead = data.lead;
-    if (lead.email) {
-      await notifyOrgAdmins(
-        orgId,
-        "Lead updated in Marichi Ops",
-        `Lead ${lead.name ?? lead.email} moved to stage: ${lead.stage?.label ?? "unknown"}.`
-      );
-    }
+    await notifyOrgAdmins(
+      orgId,
+      "Lead stage changed in Marichi Ops",
+      `${lead.name ?? "A lead"} moved to stage: ${lead.stage?.label ?? "unknown"}${lead.phone ? ` | ${lead.phone}` : ""}${lead.email ? ` | ${lead.email}` : ""}.`
+    );
   } else if (event === "followup.created" && data?.followup) {
     const f = data.followup;
     await notifyOrgAdmins(
