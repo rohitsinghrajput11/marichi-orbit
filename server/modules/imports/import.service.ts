@@ -41,6 +41,13 @@ const COLUMNS: Record<Kind, Column[]> = {
     { header: "Contact Email", required: "No", note: "Used as login email when Email is empty", example: "priya@acme.com" },
     { header: "Contact Phone", required: "No", note: "", example: "+91 98765 43210" },
     { header: "Contact Title", required: "No", note: "", example: "Head of Marketing" },
+    { header: "Contract ID", required: "No", note: "Unique contract reference", example: "SOW-2026-01" },
+    { header: "Contract Title", required: "No", note: "Required if Contract ID is filled", example: "Website Redesign Agreement" },
+    { header: "Billing Model", required: "No", note: "fixed_price, time_and_material, retainer or milestone_based", example: "fixed_price" },
+    { header: "Contract Value", required: "No", note: "Number, up to 2 decimals", example: "500000" },
+    { header: "Currency", required: "No", note: "3-letter code", example: "INR" },
+    { header: "Start Date", required: "No", note: "YYYY-MM-DD or DD/MM/YYYY", example: "2026-01-01" },
+    { header: "End Date", required: "No", note: "YYYY-MM-DD or DD/MM/YYYY", example: "2026-12-31" },
     ID_COLUMN,
   ],
   projects: [
@@ -206,7 +213,8 @@ export async function exportSheet(user: AuthUser, kind: Kind, projectId?: string
       kind,
       clients.map((c: any) => {
         const contact = c.contacts?.find((x: any) => x.isPrimary) ?? c.contacts?.[0];
-        return [c.name, c.companyName, c.email, c.billingAddress, c.taxId, contact?.name, contact?.email, contact?.phone, contact?.title, c._id.toString()];
+        const contract = c.contracts?.[0];
+        return [c.name, c.companyName, c.email, c.billingAddress, c.taxId, contact?.name, contact?.email, contact?.phone, contact?.title, contract?.contractId, contract?.title, contract?.billingModel, contract?.value, contract?.currency, day(contract?.startDate), day(contract?.endDate), c._id.toString()];
       })
     );
   }
@@ -302,13 +310,39 @@ export async function importClients(user: AuthUser, body: Body) {
       }
     }
 
+    const contract = row.contractid ? clean({
+      contractId: row.contractid,
+      title: row.contracttitle || row.contractid,
+      billingModel: row.billingmodel?.toLowerCase().replace(/[\s&-]+/g, "_").replace("time_material", "time_and_material") || undefined,
+      value: row.contractvalue ? Number(row.contractvalue) : undefined,
+      currency: row.currency?.toUpperCase() || undefined,
+      startDate: normalizeDate(row.startdate) || undefined,
+      endDate: normalizeDate(row.enddate) || undefined,
+      status: "active",
+    }) : undefined;
+    if (contract && !contract.title) errors.push("Contract Title is required when Contract ID is filled");
+    for (const [label, val] of [["Start Date", row.startdate], ["End Date", row.enddate]] as const) {
+      if (val && !normalizeDate(val)) errors.push(`${label} is not a valid date (use YYYY-MM-DD or DD/MM/YYYY)`);
+    }
+
     if (errors.length > 0 || body.dryRun || status === "unchanged") {
       results.push({ row: index + 2, status: errors.length ? "invalid" : status, name: row.name, errors });
       continue;
     }
     try {
-      if (current) await updateClient(user, current._id.toString(), data);
-      else await createClient(user, data, body.sendInvites);
+      let clientId: string;
+      if (current) {
+        await updateClient(user, current._id.toString(), data);
+        clientId = current._id.toString();
+      } else {
+        const created = await createClient(user, data, body.sendInvites);
+        clientId = (created as any)._id.toString();
+      }
+      if (contract) {
+        const { Client } = await import("../clients/client.model.js");
+        const existing = await Client.findOne({ _id: clientId, "contracts.contractId": contract.contractId }).lean();
+        if (!existing) await Client.updateOne({ _id: clientId }, { $push: { contracts: contract } });
+      }
       results.push({ row: index + 2, status: current ? "updated" : "created", name: row.name, errors: [] });
     } catch (err: any) {
       results.push({ row: index + 2, status: "failed", name: row.name, errors: [err.message] });
