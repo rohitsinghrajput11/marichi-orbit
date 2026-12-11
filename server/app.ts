@@ -4,6 +4,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import { health, requestContext, securityHeaders } from "./middleware/observability.middleware.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
+import opsWebhookRoutes from "./modules/webhooks/ops-webhook.routes.js";
 import attachmentRoutes from "./modules/attachments/attachment.routes.js";
 import auditRoutes from "./modules/audit/audit.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
@@ -56,6 +57,7 @@ app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(requestContext);
 app.use(securityHeaders);
 app.use(cors({ origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(",") : false, credentials: true }));
+app.use("/api/v1", opsWebhookRoutes);
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
