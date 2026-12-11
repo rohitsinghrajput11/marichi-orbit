@@ -102,6 +102,16 @@ const SHEET: Record<Kind, string> = { clients: "Clients", projects: "Projects", 
 
 const key = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+function normalizeDate(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const dmy = value.match(/^(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})$/);
+  if (dmy && dmy[1] && dmy[2] && dmy[3]) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  const ymd = value.match(/^(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})$/);
+  if (ymd && ymd[1] && ymd[2] && ymd[3]) return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+  return value;
+}
+
 async function readRows(body: { csv?: string; xlsx?: string }) {
   const raw = body.xlsx ? await xlsxRows(body.xlsx) : (parse(body.csv ?? "", { columns: true, skip_empty_lines: true, trim: true, bom: true }) as Record<string, string>[]);
   if (raw.length === 0) throw new HttpError(400, "The file has no data rows");
@@ -359,8 +369,8 @@ export async function importProjects(user: AuthUser, body: Body) {
       for (const [field, value] of Object.entries(clean({ name: row.name, description: row.description, priority: row.priority?.toLowerCase(), status: row.status?.toLowerCase(), ownerId, projectManagerId }))) {
         if (!same(value, current[field])) changes[field] = value;
       }
-      for (const [field, value] of Object.entries(clean({ startDate: row.startdate, dueDate: row.duedate }))) {
-        if (isNaN(Date.parse(value as string))) errors.push(`${field}: Invalid date`);
+      for (const [field, value] of Object.entries(clean({ startDate: normalizeDate(row.startdate), dueDate: normalizeDate(row.duedate) }))) {
+        if (isNaN(Date.parse(value as string))) errors.push(`${field}: Invalid date (use YYYY-MM-DD)`);
         else if (day(value) !== day(current[field])) changes[field] = value;
       }
       const details = (values: Record<string, any>, saved: any = {}) => Object.fromEntries(Object.entries(values).filter(([k, v]) => !same(v, saved[k]?.toString())));
@@ -409,8 +419,8 @@ export async function importProjects(user: AuthUser, body: Body) {
       description: row.description,
       priority: row.priority?.toLowerCase(),
       status: row.status?.toLowerCase(),
-      startDate: row.startdate,
-      dueDate: row.duedate,
+      startDate: normalizeDate(row.startdate),
+      dueDate: normalizeDate(row.duedate),
       workspaceId: workspace?._id.toString(),
       clientId: client?._id.toString(),
       ownerId,
@@ -580,7 +590,11 @@ export async function importTasks(user: AuthUser, body: Body & { projectId?: str
     const visibility = row.visibility?.toLowerCase();
     if (priority && !PRIORITIES.includes(priority)) errors.push(`Priority must be ${PRIORITIES.join(", ")}`);
     if (visibility && !["internal", "shared"].includes(visibility)) errors.push("Visibility must be internal or shared");
-    for (const [label, value] of [["Start Date", row.startdate], ["Due Date", row.duedate]] as const) if (value && isNaN(Date.parse(value))) errors.push(`${label} is not a valid date`);
+    for (const [label, raw] of [["Start Date", row.startdate], ["Due Date", row.duedate]] as const) {
+      const value = normalizeDate(raw);
+      if (raw) { row[label === "Start Date" ? "startdate" : "duedate"] = value ?? raw; }
+      if (value && isNaN(Date.parse(value))) errors.push(`${label} is not a valid date (use YYYY-MM-DD)`);
+    }
     for (const [label, value] of [["Estimate Hours", row.estimatehours], ["Story Points", row.storypoints]] as const) if (value && (isNaN(Number(value)) || Number(value) < 0)) errors.push(`${label} must be a positive number`);
     const unassign = row.assigneeemail === "-";
     const assigneeId = row.assigneeemail && !unassign ? userId(row.assigneeemail) : undefined;
