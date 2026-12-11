@@ -118,7 +118,7 @@ async function readRows(body: { csv?: string; xlsx?: string }) {
   if (raw.length > MAX_ROWS) throw new HttpError(400, `At most ${MAX_ROWS} rows per import`);
   return raw.map((row) => {
     const record: Record<string, string> = {};
-    for (const [k, v] of Object.entries(row)) record[key(k)] = String(v ?? "").trim();
+    for (const [k, v] of Object.entries(row)) record[key(k)] = String(v ?? "").trim().replace(/[ ​‌‍﻿]/g, "");
     return record;
   });
 }
