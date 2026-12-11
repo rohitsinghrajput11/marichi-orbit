@@ -20,7 +20,6 @@ export type Attachment = { filename: string; content: Buffer; contentType?: stri
 async function sendViaMarichiTalks(to: string, subject: string, html: string) {
   const fromEmail = process.env.EMAIL_FROM_ADDRESS ?? "no-reply@marichipulse.com";
   const fromName = process.env.EMAIL_FROM_NAME ?? "Marichi Orbit";
-  const slug = process.env.EMAIL_TEMPLATE_SLUG ?? "marichi-talks-template";
   const res = await fetch("https://api.marichitalks.com/api/email/v1/emails", {
     method: "POST",
     headers: {
@@ -31,9 +30,7 @@ async function sendViaMarichiTalks(to: string, subject: string, html: string) {
     body: JSON.stringify({
       from: { email: fromEmail, name: fromName },
       to,
-      subject,
-      template: { slug },
-      values: { subject, body: html },
+      content: { subject, html },
     }),
   });
   if (!res.ok) {
