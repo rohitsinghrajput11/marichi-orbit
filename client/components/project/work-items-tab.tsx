@@ -7,7 +7,7 @@ import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, 
 import { ExportMenu } from "@/components/export-menu";
 import { ExportButton, ImportModal } from "@/components/import-modal";
 import { ApplyTemplateModal, SaveAsTemplateModal } from "@/components/task-templates";
-import { api, type Paged } from "@/lib/api";
+import { api, download, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PRIORITIES, PRODUCT_ITEM_TYPES, SERVICE_ITEM_TYPES, WORK_ITEM_STATUSES, refName, type Milestone, type Project, type Sprint, type WorkItem } from "@/lib/types";
 import { useAction, useApi } from "@/lib/use-api";
@@ -736,7 +736,13 @@ function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose:
         </form>
       ) : (
         <div className="space-y-4">
-          <Field label="File (.csv or .xlsx)" hint="Columns: title, type, description, priority, assigneeEmail, startDate, dueDate, estimateHours, storyPoints, visibility, key, parentKey">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">File (.csv or .xlsx)</span>
+            <Button size="sm" variant="secondary" onClick={() => download("/imports/templates/tasks", "tasks-import-template.xlsx")}>
+              Download Template
+            </Button>
+          </div>
+          <Field hint="Columns: title, type, description, priority, assigneeEmail, startDate, dueDate, estimateHours, storyPoints, visibility, key, parentKey">
             <Input
               type="file"
               accept=".csv,.xlsx"

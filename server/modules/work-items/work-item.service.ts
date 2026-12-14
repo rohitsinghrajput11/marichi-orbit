@@ -823,16 +823,17 @@ export async function xlsxRows(base64: string) {
   } catch {
     throw new HttpError(400, "Could not read the spreadsheet");
   }
-  const sheet = workbook.worksheets[0];
+  const sheet = workbook.worksheets.find((s) => s.name !== "Instructions" && s.rowCount > 1) ?? workbook.worksheets[0];
   if (!sheet) return [];
+  const strip = (s: string) => s.replace(/[ ​‌‍﻿]/g, "").trim();
   const cell = (value: any): string => {
     if (value === null || value === undefined) return "";
     if (value instanceof Date) return value.toISOString().slice(0, 10);
-    if (typeof value === "object") return String(value.text ?? value.result ?? value.richText?.map((r: any) => r.text).join("") ?? "");
-    return String(value);
+    if (typeof value === "object") return strip(String(value.text ?? value.result ?? value.richText?.map((r: any) => r.text).join("") ?? ""));
+    return strip(String(value));
   };
   const headers: string[] = [];
-  sheet.getRow(1).eachCell({ includeEmpty: true }, (c, col) => (headers[col] = cell(c.value).trim()));
+  sheet.getRow(1).eachCell({ includeEmpty: true }, (c, col) => (headers[col] = cell(c.value)));
   const rows: Record<string, string>[] = [];
   sheet.eachRow((row, index) => {
     if (index === 1) return;
@@ -843,10 +844,20 @@ export async function xlsxRows(base64: string) {
   return rows;
 }
 
+function normalizeDate(raw: string): string {
+  const s = raw.trim();
+  const ddmm = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (ddmm) return `${ddmm[3]}-${ddmm[2].padStart(2, "0")}-${ddmm[1].padStart(2, "0")}`;
+  const yyyySlash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (yyyySlash) return `${yyyySlash[1]}-${yyyySlash[2].padStart(2, "0")}-${yyyySlash[3].padStart(2, "0")}`;
+  return s;
+}
+
 export async function importCsv(user: AuthUser, projectId: string, csv: string | undefined, dryRun: boolean, xlsx?: string) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "task.bulk", { project });
-  const rows = xlsx ? await xlsxRows(xlsx) : (parse(csv ?? "", { columns: true, skip_empty_lines: true, trim: true, bom: true }) as Record<string, string>[]);
+  const rawRows = xlsx ? await xlsxRows(xlsx) : (parse(csv ?? "", { columns: true, skip_empty_lines: true, trim: true, bom: true }) as Record<string, string>[]);
+  const rows = rawRows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase().replace(/[^a-z0-9]/g, ""), v])));
   if (rows.length > 1000) throw new HttpError(400, "At most 1000 rows per import");
 
   const users = await User.find({ orgId: user.orgId, status: "active" }).select("email").lean();
@@ -855,21 +866,30 @@ export async function importCsv(user: AuthUser, projectId: string, csv: string |
 
   for (const [index, row] of rows.entries()) {
     const errors: string[] = [];
-    const type = row.type || "task";
+    const r = row as Record<string, string>;
+    const type = r.type || "task";
     const allowed = ALLOWED_PARENTS[project.type]![type];
-    if (!row.title) errors.push("title is required");
-    if (row.title && row.title.length > 200) errors.push("title must be at most 200 characters");
+    if (!r.title) errors.push("title is required");
+    if (r.title && r.title.length > 200) errors.push("title must be at most 200 characters");
     if (!allowed) errors.push(`type ${type} is not valid for ${project.type} projects`);
-    if (row.priority && !["critical", "high", "medium", "low"].includes(row.priority)) errors.push("invalid priority");
-    const assignee = row.assigneeEmail ? users.find((u) => u.email === row.assigneeEmail!.toLowerCase()) : undefined;
-    if (row.assigneeEmail && !assignee) errors.push(`unknown assignee ${row.assigneeEmail}`);
-    if (row.dueDate && isNaN(Date.parse(row.dueDate))) errors.push("invalid dueDate");
-    if (row.startDate && isNaN(Date.parse(row.startDate))) errors.push("invalid startDate");
-    if (project.type === "service" && !row.dueDate) errors.push("dueDate is required for all work items");
-    if (row.estimateHours && isNaN(Number(row.estimateHours))) errors.push("estimateHours must be a number");
-    if (row.storyPoints && isNaN(Number(row.storyPoints))) errors.push("storyPoints must be a number");
-    if (row.parentKey && !createdByKey.has(row.parentKey) && !(await WorkItem.exists({ projectId: project._id, key: row.parentKey }))) {
-      errors.push(`unknown parentKey ${row.parentKey}`);
+    if (r.priority && !["critical", "high", "medium", "low"].includes(r.priority)) errors.push("invalid priority");
+    const assigneeEmail = r.assigneeemail || r.assigneEmail || r.assigneeEmail || "";
+    const assignee = assigneeEmail ? users.find((u) => u.email === assigneeEmail.toLowerCase()) : undefined;
+    if (assigneeEmail && !assignee) errors.push(`unknown assignee ${assigneeEmail}`);
+    const dueDate = r.duedate || r.dueDate || "";
+    const startDate = r.startdate || r.startDate || "";
+    const normalDue = dueDate ? normalizeDate(dueDate) : "";
+    const normalStart = startDate ? normalizeDate(startDate) : "";
+    if (normalDue && isNaN(Date.parse(normalDue))) errors.push("invalid dueDate (use YYYY-MM-DD or DD/MM/YYYY)");
+    if (normalStart && isNaN(Date.parse(normalStart))) errors.push("invalid startDate (use YYYY-MM-DD or DD/MM/YYYY)");
+    if (project.type === "service" && !normalDue) errors.push("dueDate is required for all work items");
+    const estimateHours = r.estimatehours || r.estimateHours || "";
+    const storyPoints = r.storypoints || r.storyPoints || "";
+    if (estimateHours && isNaN(Number(estimateHours))) errors.push("estimateHours must be a number");
+    if (storyPoints && isNaN(Number(storyPoints))) errors.push("storyPoints must be a number");
+    const parentKey = r.parentkey || r.parentKey || "";
+    if (parentKey && !createdByKey.has(parentKey) && !(await WorkItem.exists({ projectId: project._id, key: parentKey }))) {
+      errors.push(`unknown parentKey ${parentKey}`);
     }
 
     if (errors.length > 0 || dryRun) {
@@ -877,26 +897,26 @@ export async function importCsv(user: AuthUser, projectId: string, csv: string |
       continue;
     }
     try {
-      const parentId = row.parentKey ? createdByKey.get(row.parentKey) ?? (await WorkItem.findOne({ projectId: project._id, key: row.parentKey }).lean())?._id.toString() : undefined;
+      const parentId = parentKey ? createdByKey.get(parentKey) ?? (await WorkItem.findOne({ projectId: project._id, key: parentKey }).lean())?._id.toString() : undefined;
       const item = await createWorkItem(
         user,
         projectId,
         {
-          title: row.title,
+          title: r.title,
           type,
-          description: row.description || undefined,
-          priority: row.priority || undefined,
+          description: r.description || undefined,
+          priority: r.priority || undefined,
           assigneeId: assignee?._id.toString(),
           parentId,
-          dueDate: row.dueDate ? new Date(row.dueDate) : undefined,
-          startDate: row.startDate ? new Date(row.startDate) : undefined,
-          estimateHours: row.estimateHours ? Number(row.estimateHours) : undefined,
-          storyPoints: row.storyPoints ? Number(row.storyPoints) : undefined,
-          visibility: row.visibility === "shared" ? "shared" : "internal",
+          dueDate: normalDue ? new Date(normalDue) : undefined,
+          startDate: normalStart ? new Date(normalStart) : undefined,
+          estimateHours: estimateHours ? Number(estimateHours) : undefined,
+          storyPoints: storyPoints ? Number(storyPoints) : undefined,
+          visibility: r.visibility === "shared" ? "shared" : "internal",
         },
         true
       );
-      if (row.key) createdByKey.set(row.key, item._id.toString());
+      if (r.key) createdByKey.set(r.key, item._id.toString());
       results.push({ row: index + 2, status: "created", key: item.key, errors: [] });
     } catch (err: any) {
       results.push({ row: index + 2, status: "failed", errors: [err.message] });
