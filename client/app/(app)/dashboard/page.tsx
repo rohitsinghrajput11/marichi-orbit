@@ -723,7 +723,7 @@ export default function DashboardPage() {
             <h1 className="mt-3 max-w-2xl text-[34px] leading-[1.06] font-bold tracking-[-0.04em] text-white md:text-[46px]">
               {greeting()}, {me?.user.name.split(" ")[0] ?? "there"}
             </h1>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-white/65">Here&apos;s what&apos;s happening across your work today.</p>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-white/65">Here&apos;s a quick overview of everything happening across your projects today.</p>
             <div className="mt-6 flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#fbe2e7] px-4 py-2 text-[12.5px] font-semibold text-[#901f37]">
                 {data.myWork.open} open task{data.myWork.open === 1 ? "" : "s"}
