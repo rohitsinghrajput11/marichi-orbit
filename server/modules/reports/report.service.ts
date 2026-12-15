@@ -96,6 +96,14 @@ export async function dashboard(user: AuthUser) {
     result.atRiskProjects = projects
       .filter((p) => ["at_risk", "off_track"].includes(p.health?.status ?? ""))
       .map((p) => ({ _id: p._id, code: p.code, name: p.name, health: p.health?.status, reason: p.health?.reason, dueDate: p.dueDate }));
+    const projectIds = projects.map((p) => p._id);
+    const [totalTasks, overdueTasks, unassignedTasks, ongoingProjects] = await Promise.all([
+      WorkItem.countDocuments({ projectId: { $in: projectIds }, archivedAt: null, status: OPEN }),
+      WorkItem.countDocuments({ projectId: { $in: projectIds }, archivedAt: null, status: OPEN, dueDate: { $lt: new Date() } }),
+      WorkItem.countDocuments({ projectId: { $in: projectIds }, archivedAt: null, status: OPEN, assigneeId: null }),
+      projects.filter((p) => ["active", "in_progress", "planned"].includes(p.status ?? "")).length,
+    ]);
+    result.orgStats = { totalTasks, overdueTasks, unassignedTasks, ongoingProjects, totalProjects: projects.length };
   }
 
   const financial = await can(user, "report.view.financial");

@@ -28,6 +28,14 @@ export async function projectOverdue(req: Request, res: Response) {
   res.json(await workItemService.overdueItems(req.user!, projectId(req)));
 }
 
+export async function deleteAllWorkItems(req: Request, res: Response) {
+  res.json(await workItemService.deleteAllWorkItems(req.user!, projectId(req)));
+}
+
+export async function deleteWorkItem(req: Request, res: Response) {
+  res.json(await workItemService.deleteWorkItem(req.user!, itemId(req)));
+}
+
 export async function myWork(req: Request, res: Response) {
   res.json(await workItemService.myWork(req.user!, req.validatedQuery));
 }

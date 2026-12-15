@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Share2, SlidersHorizontal, Star } from "lucide-react";
+import { ChevronDown, Share2, SlidersHorizontal, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
@@ -67,7 +67,7 @@ const TAB_LABELS: Record<string, string> = { work_items: "Work items", change_re
 export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const { me } = useAuth();
+  const { me, hasRole } = useAuth();
   const { data: project, error, loading, setData } = useApi<Project>(`/projects/${id}`);
   const permissions = useApi<string[]>(me?.user.isExternal === false ? "/admin/my-permissions" : null, { scopeType: "project", scopeId: id });
   const [tab, setTab] = useState("overview");
@@ -90,6 +90,16 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const toggleArchive = () => {
     if (!confirm(archived ? "Unarchive this project?" : "Archive this project? It will be hidden from the default list.")) return;
     action.run(async () => setData(await api<Project>(`/projects/${id}/${archived ? "unarchive" : "archive"}`, { method: "POST" })));
+  };
+
+  const deleteAllTasks = () => {
+    if (!confirm(`Delete ALL tasks in "${project?.name}"? This cannot be undone.`)) return;
+    if (!confirm("Are you sure? Every task, comment and time log on this project will be permanently deleted.")) return;
+    action.run(async () => {
+      const result = await api<{ deleted: number }>(`/projects/${id}/work-items/all`, { method: "DELETE" });
+      alert(`${result.deleted} task${result.deleted === 1 ? "" : "s"} deleted.`);
+      setData({ ...project!, summary: { ...project!.summary, openItems: 0, overdueItems: 0 } });
+    });
   };
 
   const memberInitials = (name: string) => {
@@ -227,6 +237,12 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
                 <Button variant="secondary" size="sm" className="rounded-full" onClick={toggleArchive} disabled={action.busy}>
                   {archived ? "Unarchive" : "Archive"}
                 </Button>
+                {hasRole("SA", "OA") && (
+                  <Button variant="danger" size="sm" className="rounded-full" onClick={deleteAllTasks} disabled={action.busy}>
+                    <Trash2 className="size-3.5" />
+                    Delete all tasks
+                  </Button>
+                )}
               </>
             )}
           </div>

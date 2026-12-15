@@ -13,6 +13,7 @@ projectWorkItemRoutes.post("/bulk", validate(schema.bulkCreateSchema), controlle
 projectWorkItemRoutes.patch("/bulk", validate(schema.bulkUpdateSchema), controller.bulkUpdate);
 projectWorkItemRoutes.post("/import", validate(schema.importSchema), controller.importCsv);
 projectWorkItemRoutes.get("/overdue", controller.projectOverdue);
+projectWorkItemRoutes.delete("/all", controller.deleteAllWorkItems);
 
 const router = Router();
 
@@ -21,6 +22,7 @@ router.get("/my-work", validate(schema.myWorkSchema, "query"), controller.myWork
 router.get("/overdue", controller.overdue);
 router.get("/:workItemId", controller.getWorkItem);
 router.patch("/:workItemId", validate(schema.updateWorkItemSchema), controller.updateWorkItem);
+router.delete("/:workItemId", controller.deleteWorkItem);
 router.post("/:workItemId/archive", controller.archiveWorkItem);
 router.post("/:workItemId/restore", controller.restoreWorkItem);
 router.post("/:workItemId/reschedule", validate(schema.rescheduleSchema), controller.reschedule);

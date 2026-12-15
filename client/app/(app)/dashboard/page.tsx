@@ -13,6 +13,7 @@ import {
   ReceiptText,
   Sparkles,
   Timer,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -54,6 +55,7 @@ type Dashboard = {
   financialTotals?: { currency: string; revenue: number; cost: number; margin: number; marginPercent: number | null }[];
   budgetAlerts?: { _id: string; code: string; highestThreshold: number }[];
   budgetBurn?: { _id: string; code: string; name: string; currency: string; hoursBurnPercent: number | null; moneyBurnPercent?: number | null; forecastExhaustionDate?: string | null }[];
+  orgStats?: { totalTasks: number; overdueTasks: number; unassignedTasks: number; ongoingProjects: number; totalProjects: number };
 };
 
 const healthTone: Record<string, string> = { on_track: "green", at_risk: "amber", off_track: "red" };
@@ -475,6 +477,36 @@ function AiTeammatesWidget() {
 
 const muted = (text?: string) => <span className="hidden text-xs text-muted sm:inline">{text}</span>;
 
+function OrgStatsBar({ stats }: { stats: NonNullable<Dashboard["orgStats"]> }) {
+  const tiles = [
+    { label: "Ongoing Projects", value: stats.ongoingProjects, total: stats.totalProjects, icon: FolderKanban, href: "/projects", color: "text-blue-500", bg: "bg-blue-500/10" },
+    { label: "Total Open Tasks", value: stats.totalTasks, icon: ListTodo, href: "/projects", color: "text-violet-500", bg: "bg-violet-500/10" },
+    { label: "Overdue Tasks", value: stats.overdueTasks, icon: CircleAlert, href: "/projects", color: stats.overdueTasks > 0 ? "text-danger" : "text-emerald-500", bg: stats.overdueTasks > 0 ? "bg-danger/10" : "bg-emerald-500/10", danger: stats.overdueTasks > 0 },
+    { label: "Unassigned Tasks", value: stats.unassignedTasks, icon: Users, href: "/projects", color: stats.unassignedTasks > 0 ? "text-amber-500" : "text-emerald-500", bg: stats.unassignedTasks > 0 ? "bg-amber-500/10" : "bg-emerald-500/10", warn: stats.unassignedTasks > 0 },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {tiles.map((t) => {
+        const Icon = t.icon;
+        return (
+          <Link key={t.label} href={t.href} className="group relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-card">
+            <div className={cn("mb-3 flex size-9 items-center justify-center rounded-xl", t.bg)}>
+              <Icon className={cn("size-4.5", t.color)} />
+            </div>
+            <div className={cn("text-[28px] font-bold leading-none tracking-tight", t.color)}>{t.value.toLocaleString()}</div>
+            <div className="mt-1.5 flex items-center justify-between gap-1">
+              <span className="text-xs text-muted">{t.label}</span>
+              {"total" in t && t.total !== undefined && (
+                <span className="text-[11px] text-muted tabular-nums">of {t.total}</span>
+              )}
+            </div>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { me, hasRole } = useAuth();
   const { data, error, loading } = useApi<Dashboard>(me && !me.user.isExternal ? "/reports/dashboard" : null);
@@ -719,6 +751,8 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {data.orgStats && <OrgStatsBar stats={data.orgStats} />}
 
       <AiTeammatesWidget />
 

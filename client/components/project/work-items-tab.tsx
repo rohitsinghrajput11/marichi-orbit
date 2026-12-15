@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
@@ -207,6 +207,24 @@ export function WorkItemsTab({ project }: { project: Project }) {
     });
   };
 
+  const deleteItem = (item: WorkItem) => {
+    if (!confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
+    bulk.run(async () => {
+      await api(`/work-items/${item._id}`, { method: "DELETE" });
+      setSelected((s) => s.filter((id) => id !== item._id));
+      reload();
+    });
+  };
+
+  const deleteSelected = () => {
+    if (!confirm(`Permanently delete ${selected.length} task${selected.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    bulk.run(async () => {
+      await Promise.all(selected.map((id) => api(`/work-items/${id}`, { method: "DELETE" })));
+      setSelected([]);
+      reload();
+    });
+  };
+
   const groupOf = (item: WorkItem): [string, string] => {
     if (groupBy === "assigneeId") {
       const name = refName(item.assigneeId);
@@ -301,7 +319,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
   const row = (item: WorkItem) => {
     const isDone = item.status === "done" || item.status === "accepted";
     return (
-      <tr key={item._id} className={cn("hover:bg-surface-2/50 transition-colors", isDone && "bg-surface-2/20", isOverdue(item) && !isDone && "bg-danger/[0.03]")}>
+      <tr key={item._id} className={cn("group hover:bg-surface-2/50 transition-colors", isDone && "bg-surface-2/20", isOverdue(item) && !isDone && "bg-danger/[0.03]")}>
         <Td className="w-8">
           <input type="checkbox" checked={selected.includes(item._id)} onChange={() => toggle(item._id)} className="rounded" />
         </Td>
@@ -343,6 +361,15 @@ export function WorkItemsTab({ project }: { project: Project }) {
         <Td>{item.priority ? <Badge>{item.priority}</Badge> : "—"}</Td>
         <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
         <Td className={cn("whitespace-nowrap tabular-nums", isOverdue(item) && !isDone ? "font-semibold text-danger" : "text-muted")}>{formatDate(item.dueDate)}</Td>
+        <Td className="w-8 px-2">
+          <button
+            onClick={() => deleteItem(item)}
+            title="Delete task"
+            className="opacity-0 group-hover:opacity-100 cursor-pointer rounded p-1 text-muted hover:bg-danger/10 hover:text-danger transition-all"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        </Td>
       </tr>
     );
   };
@@ -462,6 +489,10 @@ export function WorkItemsTab({ project }: { project: Project }) {
               <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
                 Clear
               </Button>
+              <Button size="sm" variant="danger" onClick={deleteSelected} disabled={bulk.busy}>
+                <Trash2 className="size-3.5" />
+                Delete {selected.length}
+              </Button>
             </div>
           )}
           <ErrorText error={bulk.error ?? viewAction.error ?? error} />
@@ -491,6 +522,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
                           {h}
                         </th>
                       ))}
+                      <th className="w-8 px-2 py-2.5" />
                     </tr>
                   </thead>
                   {groups.map((group) => (

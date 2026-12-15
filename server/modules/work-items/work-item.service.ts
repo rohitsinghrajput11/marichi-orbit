@@ -784,6 +784,42 @@ export async function removeDependency(user: AuthUser, workItemId: string, depen
   await writeHistory(user, workItem, [{ field: "dependency", oldValue: removed.dependsOnWorkItemId, newValue: null }]);
 }
 
+export async function deleteWorkItem(user: AuthUser, workItemId: string) {
+  if (user.isExternal) throw new HttpError(403, "Not allowed");
+  const { workItem, project } = await loadWorkItem(user, workItemId);
+  await authorize(user, "task.delete", { project, workItem });
+  const ids = [workItem._id, ...(await WorkItem.find({ ancestorIds: workItem._id }).distinct("_id"))];
+  await Promise.all([
+    WorkItem.deleteMany({ _id: { $in: ids } }),
+    WorkItemHistory.deleteMany({ workItemId: { $in: ids } }),
+    Comment.deleteMany({ workItemId: { $in: ids } }),
+    TimeLog.deleteMany({ workItemId: { $in: ids } }),
+    WorkItemDependency.deleteMany({ $or: [{ workItemId: { $in: ids } }, { dependsOnWorkItemId: { $in: ids } }] }),
+    Attachment.deleteMany({ workItemId: { $in: ids } }),
+  ]);
+  await recordAudit({ user, action: "work_item.deleted", entityType: "WorkItem", entityId: workItem._id, projectId: project._id, metadata: { count: ids.length } });
+  return { deleted: ids.length };
+}
+
+export async function deleteAllWorkItems(user: AuthUser, projectId: string) {
+  if (user.isExternal) throw new HttpError(403, "Not allowed");
+  const project = await loadVisibleProject(user, projectId);
+  await authorize(user, "task.bulk", { project });
+  await authorize(user, "task.delete", { project });
+  const ids = await WorkItem.find({ projectId: project._id }).distinct("_id");
+  if (ids.length === 0) return { deleted: 0 };
+  await Promise.all([
+    WorkItem.deleteMany({ projectId: project._id }),
+    WorkItemHistory.deleteMany({ projectId: project._id }),
+    Comment.deleteMany({ projectId: project._id, workItemId: { $in: ids } }),
+    TimeLog.deleteMany({ projectId: project._id }),
+    WorkItemDependency.deleteMany({ $or: [{ workItemId: { $in: ids } }, { dependsOnWorkItemId: { $in: ids } }] }),
+    Attachment.deleteMany({ projectId: project._id, workItemId: { $exists: true } }),
+  ]);
+  await recordAudit({ user, action: "work_item.bulk_deleted", entityType: "Project", entityId: project._id, metadata: { count: ids.length } });
+  return { deleted: ids.length };
+}
+
 export async function bulkCreate(user: AuthUser, projectId: string, data: any) {
   const project = await loadVisibleProject(user, projectId);
   await authorize(user, "task.bulk", { project });
