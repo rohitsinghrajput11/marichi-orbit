@@ -98,7 +98,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
     action.run(async () => {
       const result = await api<{ deleted: number }>(`/projects/${id}/work-items/all`, { method: "DELETE" });
       alert(`${result.deleted} task${result.deleted === 1 ? "" : "s"} deleted.`);
-      setData({ ...project!, summary: { ...project!.summary, openItems: 0, overdueItems: 0 } });
+      setData({ ...project!, summary: { milestones: project!.summary?.milestones ?? 0, openItems: 0, overdueItems: 0 } });
     });
   };
 

@@ -774,7 +774,7 @@ function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose:
               Download Template
             </Button>
           </div>
-          <Field hint="Columns: title, type, description, priority, assigneeEmail, startDate, dueDate, estimateHours, storyPoints, visibility, key, parentKey">
+          <Field label="" hint="Columns: title, type, description, priority, assigneeEmail, startDate, dueDate, estimateHours, storyPoints, visibility, key, parentKey">
             <Input
               type="file"
               accept=".csv,.xlsx"
