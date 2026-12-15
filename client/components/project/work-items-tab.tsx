@@ -3,7 +3,7 @@
 import { Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Button, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
+import { Badge, Button, ConfirmModal, Empty, ErrorText, Field, Input, Modal, Select, Spinner, TaskCheckbox, Td, Textarea, cn, formatDate, labelize } from "@/components/ui";
 import { ExportMenu } from "@/components/export-menu";
 import { ExportButton, ImportModal } from "@/components/import-modal";
 import { ApplyTemplateModal, SaveAsTemplateModal } from "@/components/task-templates";
@@ -170,11 +170,12 @@ export function WorkItemsTab({ project }: { project: Project }) {
   };
 
   const deleteView = () => {
-    if (!currentView || !confirm(`Delete saved view "${currentView.name}"?`)) return;
-    viewAction.run(async () => {
-      await api(`/saved-views/${currentView._id}`, { method: "DELETE" });
-      setViewId("");
-      await views.reload();
+    if (!currentView) return;
+    setConfirmDialog({
+      title: "Delete view",
+      message: `Delete saved view "${currentView.name}"?`,
+      confirmLabel: "Delete",
+      onConfirm: () => viewAction.run(async () => { await api(`/saved-views/${currentView._id}`, { method: "DELETE" }); setViewId(""); await views.reload(); }),
     });
   };
 
@@ -208,20 +209,20 @@ export function WorkItemsTab({ project }: { project: Project }) {
   };
 
   const deleteItem = (item: WorkItem) => {
-    if (!confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
-    bulk.run(async () => {
-      await api(`/work-items/${item._id}`, { method: "DELETE" });
-      setSelected((s) => s.filter((id) => id !== item._id));
-      reload();
+    setConfirmDialog({
+      title: "Delete task",
+      message: `Delete "${item.title}"? This cannot be undone.`,
+      confirmLabel: "Delete",
+      onConfirm: () => bulk.run(async () => { await api(`/work-items/${item._id}`, { method: "DELETE" }); setSelected((s) => s.filter((id) => id !== item._id)); reload(); }),
     });
   };
 
   const deleteSelected = () => {
-    if (!confirm(`Permanently delete ${selected.length} task${selected.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
-    bulk.run(async () => {
-      await Promise.all(selected.map((id) => api(`/work-items/${id}`, { method: "DELETE" })));
-      setSelected([]);
-      reload();
+    setConfirmDialog({
+      title: "Delete tasks",
+      message: `Permanently delete ${selected.length} task${selected.length === 1 ? "" : "s"}? This cannot be undone.`,
+      confirmLabel: `Delete ${selected.length}`,
+      onConfirm: () => bulk.run(async () => { await Promise.all(selected.map((id) => api(`/work-items/${id}`, { method: "DELETE" }))); setSelected([]); reload(); }),
     });
   };
 
@@ -249,6 +250,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
   }
   if (groupBy) groups.sort((a, b) => orderOf(a.key) - orderOf(b.key) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label));
 
+  const [confirmDialog, setConfirmDialog] = useState<{ title: string; message: string; confirmLabel: string; onConfirm: () => void } | null>(null);
   const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
   const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
   const clients = useApi<{ _id: string; name: string }[]>("/clients");
@@ -608,6 +610,15 @@ export function WorkItemsTab({ project }: { project: Project }) {
           }}
         />
       )}
+      <ConfirmModal
+        open={!!confirmDialog}
+        onClose={() => setConfirmDialog(null)}
+        onConfirm={confirmDialog?.onConfirm ?? (() => {})}
+        title={confirmDialog?.title ?? ""}
+        message={confirmDialog?.message ?? ""}
+        confirmLabel={confirmDialog?.confirmLabel ?? "Confirm"}
+        danger
+      />
       <BlockerModal
         open={!!blockingItem}
         item={blockingItem}

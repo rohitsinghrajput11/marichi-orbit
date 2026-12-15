@@ -22,7 +22,7 @@ import { ExpensesTab } from "@/components/project/expenses-tab";
 import { TimeTab } from "@/components/project/time-tab";
 import { TimelineTab } from "@/components/project/timeline-tab";
 import { WorkItemsTab, useProjectMembers } from "@/components/project/work-items-tab";
-import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, toDateInput } from "@/components/ui";
+import { Badge, Button, ConfirmModal, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, toDateInput } from "@/components/ui";
 import { api, money, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BILLING_MODELS, HEALTH, PRIORITIES, type Project, type RateCard, type User } from "@/lib/types";
@@ -74,6 +74,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const [editing, setEditing] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [starred, setStarred] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{ title: string; message: string; confirmLabel: string; danger?: boolean; onConfirm: () => void } | null>(null);
   const action = useAction();
   const members = useProjectMembers(id);
 
@@ -88,17 +89,25 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
   const Current = TAB_COMPONENTS[tab] ?? OverviewTab;
 
   const toggleArchive = () => {
-    if (!confirm(archived ? "Unarchive this project?" : "Archive this project? It will be hidden from the default list.")) return;
-    action.run(async () => setData(await api<Project>(`/projects/${id}/${archived ? "unarchive" : "archive"}`, { method: "POST" })));
+    setConfirmDialog({
+      title: archived ? "Unarchive project" : "Archive project",
+      message: archived ? "This project will become visible again in the default list." : "This project will be hidden from the default list. You can unarchive it later.",
+      confirmLabel: archived ? "Unarchive" : "Archive",
+      onConfirm: () => action.run(async () => setData(await api<Project>(`/projects/${id}/${archived ? "unarchive" : "archive"}`, { method: "POST" }))),
+    });
   };
 
   const deleteAllTasks = () => {
-    if (!confirm(`Delete ALL tasks in "${project?.name}"? This cannot be undone.`)) return;
-    if (!confirm("Are you sure? Every task, comment and time log on this project will be permanently deleted.")) return;
-    action.run(async () => {
-      const result = await api<{ deleted: number }>(`/projects/${id}/work-items/all`, { method: "DELETE" });
-      alert(`${result.deleted} task${result.deleted === 1 ? "" : "s"} deleted.`);
-      setData({ ...project!, summary: { milestones: project!.summary?.milestones ?? 0, openItems: 0, overdueItems: 0 } });
+    setConfirmDialog({
+      title: "Delete all tasks",
+      message: `This will permanently delete every task, comment and time log in "${project?.name}". This cannot be undone.`,
+      confirmLabel: "Yes, delete all",
+      danger: true,
+      onConfirm: () => action.run(async () => {
+        const result = await api<{ deleted: number }>(`/projects/${id}/work-items/all`, { method: "DELETE" });
+        setData({ ...project!, summary: { milestones: project!.summary?.milestones ?? 0, openItems: 0, overdueItems: 0 } });
+        setConfirmDialog({ title: "Done", message: `${result.deleted} task${result.deleted === 1 ? "" : "s"} deleted successfully.`, confirmLabel: "OK", onConfirm: () => {} });
+      }),
     });
   };
 
@@ -212,7 +221,7 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
             <button
               onClick={() => {
                 navigator.clipboard?.writeText(window.location.href);
-                alert("Project URL copied to clipboard!");
+                setConfirmDialog({ title: "Copied!", message: "Project URL copied to clipboard.", confirmLabel: "OK", onConfirm: () => {} });
               }}
               className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-all cursor-pointer shadow-xs"
             >
@@ -256,6 +265,15 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
 
       {editing && <EditProjectModal project={project} permissions={permissions.data ?? []} onClose={() => setEditing(false)} onSaved={(p) => setData({ ...project, ...p })} />}
       {cloning && <CloneModal project={project} onClose={() => setCloning(false)} onCloned={(p) => router.push(`/projects/${p._id}`)} />}
+      <ConfirmModal
+        open={!!confirmDialog}
+        onClose={() => setConfirmDialog(null)}
+        onConfirm={confirmDialog?.onConfirm ?? (() => {})}
+        title={confirmDialog?.title ?? ""}
+        message={confirmDialog?.message ?? ""}
+        confirmLabel={confirmDialog?.confirmLabel ?? "Confirm"}
+        danger={confirmDialog?.danger}
+      />
     </div>
   );
 }

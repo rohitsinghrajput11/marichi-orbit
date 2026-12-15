@@ -186,6 +186,21 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   );
 }
 
+export function ConfirmModal({ open, onClose, onConfirm, title, message, confirmLabel = "Confirm", danger = false }: {
+  open: boolean; onClose: () => void; onConfirm: () => void;
+  title: string; message: string; confirmLabel?: string; danger?: boolean;
+}) {
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      <p className="text-sm text-muted leading-relaxed">{message}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant={danger ? "danger" : "primary"} onClick={() => { onConfirm(); onClose(); }}>{confirmLabel}</Button>
+      </div>
+    </Modal>
+  );
+}
+
 export function Table({ head, children, empty }: { head: string[]; children: ReactNode; empty?: boolean }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
