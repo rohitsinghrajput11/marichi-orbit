@@ -903,7 +903,8 @@ export async function importCsv(user: AuthUser, projectId: string, csv: string |
   for (const [index, row] of rows.entries()) {
     const errors: string[] = [];
     const r = row as Record<string, string>;
-    const type = r.type || "task";
+    const type = (r.type || "task").toLowerCase();
+    if (r.priority) r.priority = r.priority.toLowerCase();
     const allowed = ALLOWED_PARENTS[project.type]![type];
     if (!r.title) errors.push("title is required");
     if (r.title && r.title.length > 200) errors.push("title must be at most 200 characters");
