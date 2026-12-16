@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Share2, SlidersHorizontal, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Share2, SlidersHorizontal, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
@@ -131,6 +131,11 @@ export function ProjectView({ params }: { params: Promise<{ id: string }> }) {
       <div className="rounded-2xl border border-border/80 bg-surface p-5 shadow-xs">
         <div className="mb-3 flex items-center justify-between text-xs text-muted">
           <div className="flex items-center gap-2">
+            <button onClick={() => router.back()} className="flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer" title="Go back">
+              <ArrowLeft className="size-3.5" />
+              <span>Back</span>
+            </button>
+            <span className="opacity-40">/</span>
             <Link href="/projects" className="hover:text-foreground transition-colors font-medium">
               Projects
             </Link>

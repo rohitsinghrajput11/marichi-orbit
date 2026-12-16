@@ -59,3 +59,7 @@ export async function addMember(req: Request, res: Response) {
 export async function removeMember(req: Request, res: Response) {
   res.json(await projectService.removeMember(req.user!, projectId(req), String(req.params.bindingId)));
 }
+
+export async function assignTeam(req: Request, res: Response) {
+  res.json(await projectService.assignTeam(req.user!, projectId(req), String(req.body.teamId)));
+}

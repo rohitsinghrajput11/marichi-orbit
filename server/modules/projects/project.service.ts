@@ -511,3 +511,27 @@ export async function removeMember(user: AuthUser, projectId: string, bindingId:
   if (!binding) throw new HttpError(404, "Member not found");
   return revokeBinding(user, bindingId, "Removed from project");
 }
+
+export async function assignTeam(user: AuthUser, projectId: string, teamId: string) {
+  const project = await loadVisibleProject(user, projectId);
+  await authorize(user, "project.member.manage", { project });
+  const { Team } = await import("../teams/team.model.js");
+  const team = await Team.findOne({ _id: teamId, orgId: user.orgId }).lean();
+  if (!team) throw new HttpError(404, "Team not found");
+
+  const memberRole = await Role.findOne({ orgId: null, code: "TM" }).lean();
+  if (!memberRole) throw new HttpError(500, "Team Member role not found");
+
+  const memberIds = [...new Set([...(team.memberIds ?? []).map(String), ...(team.leadId ? [team.leadId.toString()] : [])])];
+  const existing = await RoleBinding.find({ projectId: project._id, status: "active", userId: { $in: memberIds } }).select("userId").lean();
+  const existingIds = new Set(existing.map((b) => b.userId.toString()));
+
+  let added = 0;
+  for (const memberId of memberIds) {
+    if (existingIds.has(memberId)) continue;
+    await grantBinding(user, { userId: memberId, roleId: memberRole._id.toString(), scopeType: "project", scopeId: projectId }, "team_assignment");
+    added++;
+  }
+  await recordAudit({ user, action: "project.team_assigned", entityType: "Project", entityId: project._id, projectId: project._id, metadata: { teamId, teamName: team.name, added } });
+  return { added, total: memberIds.length, teamName: team.name };
+}

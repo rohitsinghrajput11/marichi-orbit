@@ -4,7 +4,8 @@ import { weeklyClientReports } from "../client-updates/client-email.service.js";
 import { checkBudgetAlerts } from "../finance/finance.service.js";
 import { runHealthChecks } from "../insights/insight.service.js";
 import { onLeave } from "../leave/leave.service.js";
-import { notify } from "../notifications/notification.service.js";
+import { overdueTasksEmail } from "../notifications/email-templates.js";
+import { notify, sendEmail } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
 import { RoleBinding } from "../roles/role-binding.model.js";
@@ -18,8 +19,12 @@ const DAY = 24 * 60 * 60 * 1000;
 const OPEN = { $nin: ["done", "cancelled", "accepted"] };
 
 export async function dailyDigest() {
+  const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
   const projects = await Project.find({ status: { $in: ["planned", "active", "on_hold"] }, projectManagerId: { $ne: null } }).lean();
   const byManager = new Map<string, string[]>();
+
+  // Per-developer overdue emails
+  const byAssignee = new Map<string, { name: string; email: string; tasks: { title: string; projectName: string; dueDate: string; taskUrl: string }[] }>();
   for (const project of projects) {
     const [overdue, blocked, pendingTime] = await Promise.all([
       WorkItem.countDocuments({ projectId: project._id, archivedAt: null, status: OPEN, dueDate: { $lt: new Date() } }),
@@ -30,12 +35,40 @@ export async function dailyDigest() {
     if (overdue + blocked + pendingTime === 0 && !alerts) continue;
     const key = project.projectManagerId!.toString();
     byManager.set(key, [...(byManager.get(key) ?? []), `${project.code}: ${overdue} overdue, ${blocked} blocked, ${pendingTime} time entries to approve${alerts}`]);
+
+    if (overdue > 0) {
+      const overdueItems = await WorkItem.find({ projectId: project._id, archivedAt: null, status: OPEN, dueDate: { $lt: new Date() }, assigneeId: { $ne: null } })
+        .populate("assigneeId", "name email emailNotifications isExternal")
+        .select("title dueDate assigneeId _id")
+        .lean() as any[];
+      for (const item of overdueItems) {
+        if (!item.assigneeId?.email) continue;
+        if (item.assigneeId.isExternal) continue;
+        if (item.assigneeId.emailNotifications === false) continue;
+        const uid = item.assigneeId._id.toString();
+        if (!byAssignee.has(uid)) byAssignee.set(uid, { name: item.assigneeId.name, email: item.assigneeId.email, tasks: [] });
+        byAssignee.get(uid)!.tasks.push({
+          title: item.title,
+          projectName: project.name,
+          dueDate: new Date(item.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+          taskUrl: `${APP_URL}/work-items/${item._id}`,
+        });
+      }
+    }
   }
+
   for (const [managerId, lines] of byManager) {
     const manager = await User.findById(managerId).lean();
     if (!manager) continue;
     await notify({ userIds: [managerId], orgId: manager.orgId, type: "overdue", title: "Daily project digest", message: lines.join("\n") });
   }
+
+  for (const [, { name, email, tasks }] of byAssignee) {
+    if (tasks.length === 0) continue;
+    const subject = `You have ${tasks.length} overdue task${tasks.length === 1 ? "" : "s"}`;
+    await sendEmail(email, subject, overdueTasksEmail(name, tasks)).catch((err) => console.error("Overdue email failed", err));
+  }
+
   return byManager.size;
 }
 

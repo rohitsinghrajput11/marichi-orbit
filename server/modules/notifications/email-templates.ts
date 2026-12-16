@@ -117,6 +117,36 @@ export function forcePasswordResetEmail(name: string, resetUrl: string) {
   `);
 }
 
+export function overdueTasksEmail(assigneeName: string, tasks: { title: string; projectName: string; dueDate: string; taskUrl: string }[]) {
+  const rows = tasks
+    .map(
+      (t) => `
+    <tr style="border-bottom:1px solid #f3f4f6">
+      <td style="padding:10px 8px;color:#111827;font-weight:600;font-size:13px">
+        <a href="${t.taskUrl}" style="color:#111827;text-decoration:none">${t.title}</a>
+      </td>
+      <td style="padding:10px 8px;color:#374151;font-size:13px">${t.projectName}</td>
+      <td style="padding:10px 8px;color:#dc2626;font-weight:600;font-size:13px;white-space:nowrap">${t.dueDate}</td>
+    </tr>`
+    )
+    .join("");
+  return wrap(`
+    <h2 style="margin:0 0 8px;color:#111827;font-size:20px">You have overdue tasks</h2>
+    <p style="color:#374151;margin:0 0 20px">Hi ${assigneeName}, the following task${tasks.length === 1 ? " is" : "s are"} past their due date. Please update or complete ${tasks.length === 1 ? "it" : "them"} as soon as possible.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead>
+        <tr style="background:#f9fafb">
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Task</th>
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Project</th>
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Due date</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p style="color:#6b7280;font-size:12px;margin-top:20px">Log in to Marichi Orbit to update your tasks.</p>
+  `);
+}
+
 export function genericEmail(subject: string, body: string) {
   const isHtml = /<[a-z][\s\S]*>/i.test(body);
   const content = isHtml ? body : `<p style="color:#374151;line-height:1.6">${body.replace(/\n/g, "<br/>")}</p>`;

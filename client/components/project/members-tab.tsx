@@ -1,11 +1,12 @@
 "use client";
 
+import { Users } from "lucide-react";
 import { useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
-import type { Binding, Project, Role, User } from "@/lib/types";
-import { Badge, Button, ErrorText, Field, Input, Modal, Select, Spinner, Table, Td, Textarea, formatDate } from "@/components/ui";
+import type { Binding, Project, Role, Team, User } from "@/lib/types";
+import { Badge, Button, ErrorText, Field, Modal, Select, Spinner, Table, Td, Textarea, Input, formatDate } from "@/components/ui";
 
 type ExternalMember = { user: { _id: string; name?: string }; roleCode: string };
 type Row = { id: string; name: string; email?: string; roleCode: string; scope?: string; expiresAt?: string; external?: boolean; designation?: string; bindingId?: string };
@@ -31,6 +32,7 @@ export function MembersTab({ project }: { project: Project }) {
   const { me } = useAuth();
   const internal = !me?.user.isExternal;
   const [adding, setAdding] = useState(false);
+  const [assigningTeam, setAssigningTeam] = useState(false);
   const { data, error, loading, reload } = useApi<(Binding | ExternalMember)[]>(`/projects/${project._id}/members`);
   const remove = useAction();
   const rows = normalize(data ?? []);
@@ -45,7 +47,14 @@ export function MembersTab({ project }: { project: Project }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div className="text-muted">{rows.length} member{rows.length === 1 ? "" : "s"}</div>
-        {internal && <Button onClick={() => setAdding(true)}>Add member</Button>}
+        {internal && (
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setAssigningTeam(true)}>
+              <Users className="size-3.5" /> Assign team
+            </Button>
+            <Button onClick={() => setAdding(true)}>Add member</Button>
+          </div>
+        )}
       </div>
       <ErrorText error={error ?? remove.error} />
       {loading && !data ? (
@@ -93,6 +102,16 @@ export function MembersTab({ project }: { project: Project }) {
           onClose={() => setAdding(false)}
           onDone={() => {
             setAdding(false);
+            reload();
+          }}
+        />
+      )}
+      {assigningTeam && (
+        <AssignTeamModal
+          project={project}
+          onClose={() => setAssigningTeam(false)}
+          onDone={() => {
+            setAssigningTeam(false);
             reload();
           }}
         />
@@ -147,6 +166,52 @@ function AddMemberModal({ project, onClose, onDone }: { project: Project; onClos
             Cancel
           </Button>
           <Button disabled={busy || !userId || !roleId}>{busy ? "Adding…" : "Add member"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AssignTeamModal({ project, onClose, onDone }: { project: Project; onClose: () => void; onDone: () => void }) {
+  const teams = useApi<Team[]>("/teams");
+  const [teamId, setTeamId] = useState("");
+  const [result, setResult] = useState<{ added: number; total: number; teamName: string } | null>(null);
+  const { busy, error, run } = useAction();
+
+  const teamOptions = (teams.data ?? []).map((t) => ({ value: t._id, label: `${t.name}${t.department ? ` · ${t.department}` : ""} (${(t.memberIds?.length ?? 0) + (t.leadId ? 1 : 0)} members)` }));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await run(async () => api<{ added: number; total: number; teamName: string }>(`/projects/${project._id}/assign-team`, { body: { teamId } }));
+    if (res) setResult(res);
+  }
+
+  if (result) {
+    return (
+      <Modal open onClose={onDone} title="Team assigned">
+        <p className="text-sm text-muted">
+          <strong className="text-foreground">{result.teamName}</strong> — {result.added} new member{result.added === 1 ? "" : "s"} added to the project
+          {result.added < result.total ? ` (${result.total - result.added} already had access)` : ""}.
+        </p>
+        <div className="mt-5 flex justify-end">
+          <Button onClick={onDone}>Done</Button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Assign team to project">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <p className="text-sm text-muted">All members of the selected team will be given Member access to this project.</p>
+        <ErrorText error={teams.error} />
+        <Field label="Team">
+          <Select value={teamId} onChange={(e) => setTeamId(e.target.value)} options={teamOptions} placeholder={teams.loading ? "Loading…" : "Select a team"} required />
+        </Field>
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || !teamId}>{busy ? "Assigning…" : "Assign team"}</Button>
         </div>
       </form>
     </Modal>

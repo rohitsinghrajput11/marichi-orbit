@@ -21,6 +21,7 @@ router.post("/:projectId/clone", validate(schema.cloneProjectSchema), controller
 router.get("/:projectId/roadmap", controller.getRoadmap);
 router.get("/:projectId/members", controller.listMembers);
 router.post("/:projectId/members", validate(schema.addMemberSchema), controller.addMember);
+router.post("/:projectId/assign-team", controller.assignTeam);
 router.delete("/:projectId/members/:bindingId", controller.removeMember);
 
 export default router;
