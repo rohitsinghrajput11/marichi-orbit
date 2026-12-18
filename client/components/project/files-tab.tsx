@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, download } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -8,6 +9,14 @@ import type { Attachment, Project } from "@/lib/types";
 import { refName } from "@/lib/types";
 import { AttachmentVersions, VersionBadge, formatSize, uploadVersion } from "@/components/attachment-versions";
 import { Badge, Button, ErrorText, Select, Spinner, Table, Td, formatDateTime } from "@/components/ui";
+
+const PREVIEWABLE = ["image/", "application/pdf", "text/plain", "text/html", "video/", "audio/"];
+function canPreview(fileType?: string) {
+  return !!fileType && PREVIEWABLE.some((p) => fileType.startsWith(p));
+}
+function previewUrl(id: string) {
+  return `/api/v1/attachments/${id}/preview`;
+}
 
 export function FilesTab({ project }: { project: Project }) {
   const { me } = useAuth();
@@ -74,9 +83,22 @@ export function FilesTab({ project }: { project: Project }) {
           {files.map((file) => (
             <tr key={file._id} className="hover:bg-surface-2/50">
               <Td>
-                <button className="cursor-pointer text-left font-medium hover:underline" onClick={() => action.run(() => download(`/attachments/${file._id}/download`, file.fileName))}>
-                  {file.fileName}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {canPreview(file.fileType) ? (
+                    <a href={previewUrl(file._id)} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline text-foreground">
+                      {file.fileName}
+                    </a>
+                  ) : (
+                    <button className="cursor-pointer text-left font-medium hover:underline" onClick={() => action.run(() => download(`/attachments/${file._id}/download`, file.fileName))}>
+                      {file.fileName}
+                    </button>
+                  )}
+                  {canPreview(file.fileType) && (
+                    <a href={previewUrl(file._id)} target="_blank" rel="noopener noreferrer" title="Preview in browser">
+                      <Eye className="size-3.5 text-muted hover:text-foreground transition-colors" />
+                    </a>
+                  )}
+                </div>
                 {file.fileType && <div className="text-xs text-muted">{file.fileType}</div>}
               </Td>
               <Td className="whitespace-nowrap">
@@ -89,6 +111,11 @@ export function FilesTab({ project }: { project: Project }) {
               <Td>{refName(file.uploadedBy)}</Td>
               <Td className="whitespace-nowrap">{formatDateTime(file.createdAt)}</Td>
               <Td className="text-right whitespace-nowrap">
+                {canPreview(file.fileType) && (
+                  <a href={previewUrl(file._id)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors">
+                    Preview
+                  </a>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => action.run(() => download(`/attachments/${file._id}/download`, file.fileName))}>
                   Download
                 </Button>

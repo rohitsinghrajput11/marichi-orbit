@@ -107,7 +107,7 @@ export function validateTypeDetails(type: string, data: any) {
     if (!d.productLine || !d.releaseVersion || !d.targetQuarter) {
       throw new HttpError(400, "Product projects require product line, release version and target quarter");
     }
-    if (data.clientId) throw new HttpError(400, "Product projects cannot be linked to a client");
+    // product projects can optionally reference a client
   }
   if (data.startDate && data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) {
     throw new HttpError(400, "End date cannot be before start date");
@@ -271,7 +271,7 @@ export async function updateProject(user: AuthUser, projectId: string, data: any
   const target = { project: lean };
   const before = project.toObject();
 
-  const basic = ["name", "description", "priority", "startDate", "dueDate", "ownerId", "projectManagerId", "clientReports"];
+  const basic = ["name", "description", "priority", "startDate", "dueDate", "ownerId", "projectManagerId", "clientReports", "clientId"];
   if (basic.some((f) => data[f] !== undefined) || data.status || data.health) await authorize(user, "project.update", target);
 
   for (const userId of [data.ownerId, data.projectManagerId].filter(Boolean)) {

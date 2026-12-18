@@ -117,6 +117,36 @@ export function forcePasswordResetEmail(name: string, resetUrl: string) {
   `);
 }
 
+export function blockedTaskEmail(assigneeName: string, tasks: { title: string; projectName: string; reason?: string; taskUrl: string }[]) {
+  const rows = tasks
+    .map(
+      (t) => `
+    <tr style="border-bottom:1px solid #f3f4f6">
+      <td style="padding:10px 8px;color:#111827;font-weight:600;font-size:13px">
+        <a href="${t.taskUrl}" style="color:#111827;text-decoration:none">${t.title}</a>
+      </td>
+      <td style="padding:10px 8px;color:#374151;font-size:13px">${t.projectName}</td>
+      <td style="padding:10px 8px;color:#dc2626;font-size:12px">${t.reason || "—"}</td>
+    </tr>`
+    )
+    .join("");
+  return wrap(`
+    <h2 style="margin:0 0 8px;color:#111827;font-size:20px">You have blocked tasks</h2>
+    <p style="color:#374151;margin:0 0 20px">Hi ${assigneeName}, the following task${tasks.length === 1 ? " is" : "s are"} blocked and need${tasks.length === 1 ? "s" : ""} your attention. Please resolve the blocker or update the team.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead>
+        <tr style="background:#f9fafb">
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Task</th>
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Project</th>
+          <th style="padding:8px;text-align:left;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb">Reason</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p style="color:#6b7280;font-size:12px;margin-top:20px">Log in to Marichi Orbit to update your tasks.</p>
+  `);
+}
+
 export function overdueTasksEmail(assigneeName: string, tasks: { title: string; projectName: string; dueDate: string; taskUrl: string }[]) {
   const rows = tasks
     .map(

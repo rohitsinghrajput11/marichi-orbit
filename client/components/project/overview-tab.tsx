@@ -53,7 +53,8 @@ export function ProgressBar({ percent, className }: { percent: number; className
 }
 
 export function HealthBadge({ status }: { status: string }) {
-  return <Badge tone={status === "on_track" ? "green" : status === "at_risk" ? "amber" : "red"}>{status}</Badge>;
+  const tone = status === "on_track" ? "green" : status === "at_risk" ? "amber" : status === "off_track" ? "red" : status === "completed" || status === "delivered" ? "blue" : "gray";
+  return <Badge tone={tone}>{status}</Badge>;
 }
 
 export function CustomFieldInputs({ defs, values, onChange, users }: { defs: CustomFieldDef[]; values: Record<string, unknown>; onChange: (values: Record<string, unknown>) => void; users: User[] }) {

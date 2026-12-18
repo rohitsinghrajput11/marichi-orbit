@@ -108,7 +108,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [changes, setChanges] = useState(NO_CHANGES);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<string | false>(false);
   const [bulkAdding, setBulkAdding] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [usingTemplate, setUsingTemplate] = useState(false);
@@ -420,8 +420,16 @@ export function WorkItemsTab({ project }: { project: Project }) {
           <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setBulkAdding(true)}>
             Bulk add
           </Button>
+          {!product && (
+            <button
+              onClick={() => setCreating("deliverable")}
+              className="inline-flex h-8 items-center justify-center rounded-full border border-[#f06a6a] px-4 text-xs font-semibold text-[#f06a6a] hover:bg-[#f06a6a]/10 transition-all cursor-pointer"
+            >
+              + Add deliverable
+            </button>
+          )}
           <button
-            onClick={() => setCreating(true)}
+            onClick={() => setCreating("task")}
             title="Shortcut: C"
             className="inline-flex h-8 items-center justify-center rounded-full bg-[#f06a6a] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[var(--accent-hover)] transition-all cursor-pointer"
           >
@@ -531,7 +539,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
                     <tbody key={group.key || "none"} className="divide-y divide-border border-b border-border">
                       {groupBy && (
                         <tr className="bg-surface-2/50">
-                          <td colSpan={9} className="px-4 py-2 text-xs font-semibold text-foreground">
+                          <td colSpan={10} className="px-4 py-2 text-xs font-semibold text-foreground">
                             {group.label} <span className="text-muted font-normal">· {group.items.length} tasks</span>
                           </td>
                         </tr>
@@ -567,6 +575,7 @@ export function WorkItemsTab({ project }: { project: Project }) {
       {creating && (
         <CreateItemModal
           project={project}
+          initialType={typeof creating === "string" ? creating : undefined}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);
@@ -825,7 +834,7 @@ function BulkAddModal({ project, onClose, onDone }: { project: Project; onClose:
   );
 }
 
-export function CreateItemModal({ project, status, onClose, onCreated }: { project: Project; status?: string; onClose: () => void; onCreated: () => void }) {
+export function CreateItemModal({ project, status, initialType, onClose, onCreated }: { project: Project; status?: string; initialType?: string; onClose: () => void; onCreated: () => void }) {
   const product = project.type === "product";
   const types = product ? PRODUCT_ITEM_TYPES : SERVICE_ITEM_TYPES;
   const members = useProjectMembers(project._id);
@@ -834,7 +843,7 @@ export function CreateItemModal({ project, status, onClose, onCreated }: { proje
   const [form, setForm] = useState({
     title: "",
     description: "",
-    type: "task",
+    type: initialType && types.includes(initialType) ? initialType : "task",
     priority: "medium",
     assigneeId: "",
     startDate: "",

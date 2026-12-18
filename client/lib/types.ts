@@ -365,7 +365,7 @@ export const PRIORITIES = ["critical", "high", "medium", "low"];
 export const PRODUCT_ITEM_TYPES = ["epic", "user_story", "feature", "task", "subtask", "bug"];
 export const SERVICE_ITEM_TYPES = ["deliverable", "task", "subtask", "bug", "client_request"];
 export const PROJECT_STATUSES = ["draft", "planned", "active", "on_hold", "completed", "cancelled", "archived"];
-export const HEALTH = ["on_track", "at_risk", "off_track"];
+export const HEALTH = ["on_track", "at_risk", "off_track", "completed", "delivered"];
 export const BILLING_MODELS = ["fixed_price", "time_and_material", "retainer", "milestone_based"];
 export const SCOPE_TYPES: ScopeType[] = ["organization", "workspace", "client", "project", "work_item"];
 

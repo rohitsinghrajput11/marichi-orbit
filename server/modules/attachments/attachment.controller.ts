@@ -16,6 +16,15 @@ export async function downloadAttachment(req: Request, res: Response) {
   res.download(file.filePath, file.fileName);
 }
 
+export async function previewAttachment(req: Request, res: Response) {
+  const file = await attachmentService.getDownload(req.user!, String(req.params.attachmentId));
+  const mime = file.fileType ?? "application/octet-stream";
+  res.setHeader("Content-Type", mime);
+  res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(file.fileName)}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.sendFile(file.filePath);
+}
+
 export async function uploadVersion(req: Request, res: Response) {
   res.status(201).json(await attachmentService.uploadVersion(req.user!, req.file, String(req.params.attachmentId)));
 }

@@ -4,7 +4,7 @@ import { weeklyClientReports } from "../client-updates/client-email.service.js";
 import { checkBudgetAlerts } from "../finance/finance.service.js";
 import { runHealthChecks } from "../insights/insight.service.js";
 import { onLeave } from "../leave/leave.service.js";
-import { overdueTasksEmail } from "../notifications/email-templates.js";
+import { blockedTaskEmail, overdueTasksEmail } from "../notifications/email-templates.js";
 import { notify, sendEmail } from "../notifications/notification.service.js";
 import { Organization } from "../organizations/organization.model.js";
 import { Project } from "../projects/project.model.js";
@@ -162,6 +162,34 @@ export async function suspendDormantAccounts() {
   return suspended;
 }
 
+export async function blockerReminders() {
+  const APP_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
+  const projects = await Project.find({ status: { $in: ["planned", "active", "on_hold"] } }).select("_id name").lean();
+  const byAssignee = new Map<string, { name: string; email: string; tasks: { title: string; projectName: string; reason?: string; taskUrl: string }[] }>();
+
+  for (const project of projects) {
+    const blocked = await WorkItem.find({ projectId: project._id, archivedAt: null, status: "blocked", assigneeId: { $ne: null } })
+      .populate("assigneeId", "name email emailNotifications isExternal")
+      .select("title blockedReason assigneeId _id")
+      .lean() as any[];
+    for (const item of blocked) {
+      if (!item.assigneeId?.email || item.assigneeId.isExternal || item.assigneeId.emailNotifications === false) continue;
+      const uid = item.assigneeId._id.toString();
+      if (!byAssignee.has(uid)) byAssignee.set(uid, { name: item.assigneeId.name, email: item.assigneeId.email, tasks: [] });
+      byAssignee.get(uid)!.tasks.push({ title: item.title, projectName: (project as any).name, reason: item.blockedReason, taskUrl: `${APP_URL}/work-items/${item._id}` });
+    }
+  }
+
+  for (const [uid, { name, email, tasks }] of byAssignee) {
+    if (!tasks.length) continue;
+    const subject = `You have ${tasks.length} blocked task${tasks.length === 1 ? "" : "s"} — action needed`;
+    await sendEmail(email, subject, blockedTaskEmail(name, tasks)).catch((err) => console.error("Blocker reminder failed", err));
+    const user = await User.findById(uid).select("orgId").lean();
+    if (user) await notify({ userIds: [uid], orgId: user.orgId, type: "general", title: subject, email: false });
+  }
+  return byAssignee.size;
+}
+
 export async function budgetChecks() {
   const projects = await Project.find({ type: "service", status: { $in: ["active", "on_hold"] } }).select("_id").lean();
   for (const project of projects) await checkBudgetAlerts(project._id);
@@ -186,6 +214,7 @@ const DAILY_JOBS: [string, () => Promise<unknown>, ((now: Date) => boolean)?][] 
   ["healthChecks", runHealthChecks],
   ["timeReminders", () => timeReminders()],
   ["dailyDigest", dailyDigest],
+  ["blockerReminders", blockerReminders],
   ["timesheetReminders", timesheetReminders, (now) => now.getUTCDay() === 5],
   ["weeklyClientReports", weeklyClientReports, (now) => now.getUTCDay() === 1],
 ];

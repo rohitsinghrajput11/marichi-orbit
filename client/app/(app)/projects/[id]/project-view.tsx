@@ -318,7 +318,9 @@ function EditProjectModal({ project, permissions, onClose, onSaved }: { project:
   const [form, setForm] = useState(initial);
   const [restricted, setRestricted] = useState(!!project.restricted);
   const [customFields, setCustomFields] = useState<Record<string, unknown>>(project.customFields ?? {});
+  const [clientId, setClientId] = useState<string>(project.clientId ?? "");
   const users = useApi<Paged<User>>("/users", { limit: 500, status: "active" });
+  const clientsList = useApi<{ _id: string; name: string }[]>("/clients");
   const rateCards = useApi<RateCard[]>(service && canRates ? "/rate-cards" : null, { projectId: project._id });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const changed = (key: keyof typeof form) => form[key] !== initial[key];
@@ -336,6 +338,7 @@ function EditProjectModal({ project, permissions, onClose, onSaved }: { project:
         dueDate: form.dueDate || undefined,
       };
       if (changed("ownerId") && form.ownerId) body.ownerId = form.ownerId;
+      if (clientId !== (project.clientId ?? "")) body.clientId = clientId || undefined;
       if (form.status !== project.status) body.status = form.status;
       if (form.health && (form.health !== project.health?.status || form.healthReason !== (project.health?.reason ?? ""))) {
         body.health = { status: form.health, reason: form.healthReason || undefined };
@@ -389,7 +392,9 @@ function EditProjectModal({ project, permissions, onClose, onSaved }: { project:
           <Field label="Owner">
             <Select value={form.ownerId} onChange={set("ownerId")} options={internalUsers.map((u) => ({ value: u._id, label: u.name }))} placeholder="—" />
           </Field>
-          <div />
+          <Field label="Client" hint="Optional. Link this project to a client.">
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} options={(clientsList.data ?? []).map((c) => ({ value: c._id, label: c.name }))} placeholder={clientsList.loading ? "Loading…" : "— None —"} />
+          </Field>
           <Field label="Health">
             <Select value={form.health} onChange={set("health")} options={HEALTH} placeholder="Not set" />
           </Field>
