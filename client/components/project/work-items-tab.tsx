@@ -361,7 +361,24 @@ export function WorkItemsTab({ project }: { project: Project }) {
           </select>
         </Td>
         <Td>{item.priority ? <Badge>{item.priority}</Badge> : "—"}</Td>
-        <Td className="whitespace-nowrap">{refName(item.assigneeId) === "—" ? <span className="text-muted">Unassigned</span> : refName(item.assigneeId)}</Td>
+        <Td className="whitespace-nowrap">
+          <select
+            className="h-6 cursor-pointer rounded-full border border-border bg-surface px-2 text-[11.5px] font-medium text-foreground hover:border-border-strong outline-none max-w-[130px] truncate"
+            value={typeof item.assigneeId === "object" && item.assigneeId !== null ? (item.assigneeId as any)._id : (item.assigneeId as string) ?? ""}
+            onChange={(e) => {
+              const val = e.target.value;
+              bulk.run(async () => {
+                await api(`/work-items/${item._id}`, { method: "PATCH", body: { assigneeId: val || null } });
+                reload();
+              });
+            }}
+          >
+            <option value="">Unassigned</option>
+            {members.map((m) => (
+              <option key={m._id} value={m._id}>{m.name}</option>
+            ))}
+          </select>
+        </Td>
         <Td className={cn("whitespace-nowrap tabular-nums", isOverdue(item) && !isDone ? "font-semibold text-danger" : "text-muted")}>{formatDate(item.dueDate)}</Td>
         <Td className="w-8 px-2">
           <button
