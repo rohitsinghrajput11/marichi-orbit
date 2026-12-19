@@ -69,12 +69,12 @@ function Ticks({ msg, conv, myId }: { msg: Message; conv: Conversation; myId: st
   const anySeen = others.some(m => seenBy.includes(m._id));
 
   if (allSeen) {
-    return <CheckCheck className="size-3.5 text-blue-400 shrink-0" title="Seen" />;
+    return <CheckCheck className="size-3.5 text-blue-400 shrink-0" />;
   }
   if (anySeen) {
-    return <CheckCheck className="size-3.5 text-white/50 shrink-0" title="Delivered" />;
+    return <CheckCheck className="size-3.5 text-white/50 shrink-0" />;
   }
-  return <Check className="size-3.5 text-white/50 shrink-0" title="Sent" />;
+  return <Check className="size-3.5 text-white/50 shrink-0" />;
 }
 
 // ─── Message bubble ───────────────────────────────────────────────────────────
