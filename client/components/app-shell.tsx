@@ -2,7 +2,7 @@
 
 import { QuickAdd } from "@/components/quick-add";
 import { registerWorker } from "@/lib/push";
-import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, Zap, type LucideIcon } from "lucide-react";
+import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, MessageSquare, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -278,6 +278,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/portal", label: "My portal", icon: Home, show: (_, int) => !int },
     { href: "/my-work", label: "My tasks", icon: CheckCircle2 },
     { href: "/notifications", label: "Inbox", icon: Bell, badge: unread },
+    { href: "/chat", label: "Chat", icon: MessageSquare, show: (_, int) => int },
     { href: "/projects", label: "Projects", icon: FolderKanban },
     { href: "/deliverables", label: "Deliverables", icon: PackageCheck },
     { href: "/timesheets", label: "Timesheets", icon: Clock3, show: (_, int) => int },

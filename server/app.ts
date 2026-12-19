@@ -48,6 +48,7 @@ import timesheetRoutes from "./modules/timesheets/timesheet.routes.js";
 import userRoutes from "./modules/users/user.routes.js";
 import workItemRoutes, { projectWorkItemRoutes } from "./modules/work-items/work-item.routes.js";
 import workspaceRoutes from "./modules/workspaces/workspace.routes.js";
+import chatRoutes from "./modules/chat/chat.routes.js";
 import { openApiSpec } from "./openapi.js";
 
 export const app = express();
@@ -96,6 +97,7 @@ app.use(`${api}/organizations`, organizationRoutes);
 app.use(`${api}/users`, userRoutes);
 app.use(`${api}/teams`, teamRoutes);
 app.use(`${api}/workspaces`, workspaceRoutes);
+app.use(`${api}/chat`, chatRoutes);
 app.use(`${api}/imports`, importRoutes);
 app.use(`${api}/clients`, clientRoutes);
 app.use(`${api}/templates`, templateRoutes);

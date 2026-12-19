@@ -1,0 +1,18 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth.middleware.js";
+import * as controller from "./chat.controller.js";
+
+const router = Router();
+router.use(requireAuth);
+
+router.get("/users", controller.listUsers);
+router.get("/", controller.listConversations);
+router.post("/direct", controller.createDirect);
+router.post("/group", controller.createGroup);
+router.get("/:convId/messages", controller.getMessages);
+router.post("/:convId/messages", controller.sendMessage);
+router.post("/:convId/seen", controller.markSeen);
+router.post("/:convId/typing", controller.setTyping);
+router.get("/:convId/poll", controller.pollMessages);
+
+export default router;
