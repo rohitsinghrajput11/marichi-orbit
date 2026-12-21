@@ -57,6 +57,44 @@ export async function generateProposal(clientName: string, companyName: string):
   }
 }
 
+const AGREEMENT_SLIDES = [
+  "Cover — project name, client company, Marichi Solutions, date",
+  "Project Overview — purpose, scope summary, key objectives and success criteria",
+  "Scope of Work — detailed list of deliverables, features, and modules included",
+  "Project Timeline — phase-by-phase delivery plan with milestones and deadlines",
+  "Team Structure — project manager, developers, QA, designers assigned to this project",
+  "Technology Stack — tech choices and architecture overview for this specific project",
+  "Quality Assurance — testing approach, review cycles, bug resolution process",
+  "Communication Plan — meeting cadence, reporting, escalation path, tools used",
+  "Commercial Terms — pricing summary, billing model, payment schedule",
+  "Sign-off & Next Steps — acceptance criteria, sign-off process, go-live plan",
+];
+
+export async function generateProjectAgreement(projectName: string, projectType: string): Promise<string | null> {
+  if (!GAMMA_API_KEY) {
+    console.warn("[Gamma] GAMMA_API_KEY not set — skipping project agreement");
+    return null;
+  }
+  const prompt =
+    `Create a 10-slide professional project agreement presentation for a project named "${projectName}" (${projectType} project). ` +
+    `This is from Marichi Solutions, a software development company. Modern dark-navy and white design. ` +
+    `Slide topics:\n` +
+    AGREEMENT_SLIDES.map((s, i) => `${i + 1}. ${s}`).join("\n");
+  try {
+    const res = await fetch(GAMMA_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${GAMMA_API_KEY}` },
+      body: JSON.stringify({ prompt, format: "presentation", slides: 10, theme: "dark" }),
+    });
+    if (!res.ok) { console.error("[Gamma] agreement error", res.status, await res.text()); return null; }
+    const data: any = await res.json();
+    return data.url ?? data.presentation_url ?? data.link ?? null;
+  } catch (err) {
+    console.error("[Gamma] agreement fetch failed", err);
+    return null;
+  }
+}
+
 export async function sendProposalToClient(
   clientName: string,
   companyName: string,

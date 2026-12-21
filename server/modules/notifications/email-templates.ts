@@ -185,3 +185,26 @@ export function genericEmail(subject: string, body: string) {
     ${content}
   `);
 }
+
+export function clientProposalEmail(clientName: string, companyName: string, presentationUrl: string | null) {
+  const company = companyName || clientName;
+  const slides = ["Our Services","Our Methodology","Understanding Your Needs","Project Roadmap","Our Team","Technology Stack","Quality & Security","Next Steps"];
+  const slideList = slides.map((s) => `<li style="padding:4px 0;color:#374151;font-size:14px">${s}</li>`).join("");
+  const ctaBlock = presentationUrl
+    ? btn("View Your Proposal Presentation →", presentationUrl)
+    : `<div style="background:#fef3c7;border:1px solid #fbbf24;border-radius:6px;padding:16px;margin:20px 0;font-size:14px;color:#92400e">Your proposal presentation will be shared with you shortly by our team.</div>`;
+  return wrap(`
+    <h2 style="margin:0 0 8px;color:#111827;font-size:22px">Welcome to Marichi Solutions, ${clientName}!</h2>
+    <p style="color:#374151;margin:0 0 16px">We're thrilled to have <strong>${company}</strong> onboard. We've put together a personalized 10-slide proposal outlining how we'll work together.</p>
+    <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin:20px 0">
+      <p style="margin:0 0 12px;font-weight:600;color:#111827;font-size:15px">What's inside your proposal:</p>
+      <ul style="margin:0;padding-left:20px">
+        <li style="padding:4px 0;color:#374151;font-size:14px"><strong>Cover</strong> — Your personalized introduction</li>
+        ${slideList}
+      </ul>
+    </div>
+    ${ctaBlock}
+    <p style="color:#374151;font-size:14px;margin:16px 0 4px">Our team will reach out within <strong>24 hours</strong> to schedule your kick-off call.</p>
+    <p style="color:#111827;font-weight:600;font-size:14px;margin:16px 0 0">— The Marichi Solutions Team</p>
+  `);
+}

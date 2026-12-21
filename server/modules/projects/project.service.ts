@@ -18,6 +18,7 @@ import { User } from "../users/user.model.js";
 import { WorkItem } from "../work-items/work-item.model.js";
 import { Workspace } from "../workspaces/workspace.model.js";
 import { requestFeedback } from "../client-updates/client-email.service.js";
+import { seedProjectWorkItems } from "./project-seed.service.js";
 import { ProjectCounter } from "./project-counter.model.js";
 import { RateCard } from "../rate-cards/rate-card.model.js";
 import { Project } from "./project.model.js";
@@ -261,6 +262,12 @@ export async function createProject(user: AuthUser, data: any) {
   }
 
   await recordAudit({ user, action: "project.created", entityType: "Project", entityId: project._id, projectId: project._id, after: project.toObject() });
+
+  // Auto-seed default work items (fire-and-forget — never blocks project creation)
+  seedProjectWorkItems(project._id.toString()).catch((err) =>
+    console.error("[seed] project work items failed", err)
+  );
+
   return sanitizeProject(user, project.toObject());
 }
 
