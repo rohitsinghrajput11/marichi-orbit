@@ -13,8 +13,9 @@ function assertMember(conv: any, userId: string) {
 function activeTypers(conv: any, excludeUserId: string): string[] {
   const now = Date.now();
   const result: string[] = [];
-  for (const [uid, ts] of (conv.typing ?? new Map()).entries()) {
-    if (uid !== excludeUserId && now - new Date(ts as Date).getTime() < TYPING_TTL_MS) {
+  const typingObj = conv.typing instanceof Map ? Object.fromEntries(conv.typing) : (conv.typing ?? {});
+  for (const [uid, ts] of Object.entries(typingObj)) {
+    if (uid !== excludeUserId && now - new Date(ts as any).getTime() < TYPING_TTL_MS) {
       result.push(uid);
     }
   }
