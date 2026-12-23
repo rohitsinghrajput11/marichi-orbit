@@ -37,3 +37,7 @@ export async function pollMessages(req: Request, res: Response) {
 export async function listUsers(req: Request, res: Response) {
   res.json(await chatService.listOrgUsers(req.user!));
 }
+
+export async function getUnread(req: Request, res: Response) {
+  res.json(await chatService.getUnreadCount(req.user!));
+}

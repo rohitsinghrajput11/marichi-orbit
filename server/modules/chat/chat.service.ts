@@ -165,3 +165,14 @@ export async function listOrgUsers(user: AuthUser) {
     .sort({ name: 1 })
     .lean();
 }
+
+export async function getUnreadCount(user: AuthUser) {
+  const convs = await ChatConversation.find({ orgId: user.orgId, memberIds: user.id }).select("_id").lean();
+  const convIds = convs.map((c) => c._id);
+  const count = await ChatMessage.countDocuments({
+    conversationId: { $in: convIds },
+    senderId: { $ne: user.id },
+    seenBy: { $ne: user.id },
+  });
+  return { unread: count };
+}

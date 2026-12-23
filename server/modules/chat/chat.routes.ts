@@ -6,6 +6,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get("/users", controller.listUsers);
+router.get("/unread", controller.getUnread);
 router.get("/", controller.listConversations);
 router.post("/direct", controller.createDirect);
 router.post("/group", controller.createGroup);

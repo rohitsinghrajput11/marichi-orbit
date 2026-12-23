@@ -337,6 +337,10 @@ export async function updateWorkItem(user: AuthUser, workItemId: string, data: a
   if (data.status === "done") item.completedAt = new Date();
   if (data.status && data.status !== "done") item.completedAt = undefined as any;
   if (data.assigneeId) item.needsReassignment = false;
+  if (data.deliverableAttachmentId && item.visibility === "internal") {
+    item.set("visibility", "shared");
+    changes.push({ field: "visibility", oldValue: "internal", newValue: "shared" });
+  }
   await item.save();
   await writeHistory(user, item, changes);
 

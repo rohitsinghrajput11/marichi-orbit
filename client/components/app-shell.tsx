@@ -144,6 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMobileMenuOpen(false);
   }
   const [unread, setUnread] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
   const [search, setSearch] = useState("");
   const [quickProject, setQuickProject] = useState<Project | null>(null);
   const [projectsList, setProjectsList] = useState<Project[]>([]);
@@ -170,6 +171,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         .catch(() => {});
     load();
     const id = setInterval(load, 60_000);
+    return () => clearInterval(id);
+  }, [me, pathname]);
+
+  useEffect(() => {
+    if (!me || me.user.isExternal) return;
+    const load = () =>
+      api<{ unread: number }>("/chat/unread")
+        .then((r) => setChatUnread(r.unread))
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 10_000);
     return () => clearInterval(id);
   }, [me, pathname]);
 
@@ -278,7 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/portal", label: "My portal", icon: Home, show: (_, int) => !int },
     { href: "/my-work", label: "My tasks", icon: CheckCircle2 },
     { href: "/notifications", label: "Inbox", icon: Bell, badge: unread },
-    { href: "/chat", label: "Chat", icon: MessageSquare, show: (_, int) => int },
+    { href: "/chat", label: "Chat", icon: MessageSquare, badge: chatUnread, show: (_, int) => int },
     { href: "/projects", label: "Projects", icon: FolderKanban },
     { href: "/deliverables", label: "Deliverables", icon: PackageCheck },
     { href: "/timesheets", label: "Timesheets", icon: Clock3, show: (_, int) => int },
