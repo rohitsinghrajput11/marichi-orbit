@@ -21,7 +21,15 @@ const messageSchema = new mongoose.Schema(
     conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "ChatConversation", required: true },
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", required: true },
     senderId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    text: { type: String, required: true, trim: true, maxlength: 4000 },
+    text: { type: String, trim: true, maxlength: 4000, default: "" },
+    attachments: [
+      {
+        fileName: { type: String, required: true },
+        mimeType: { type: String, default: "application/octet-stream" },
+        size: { type: Number, default: 0 },
+        storageKey: { type: String, required: true, select: false },
+      },
+    ],
     // array of userIds who have seen this message
     seenBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
   },

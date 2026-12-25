@@ -1,7 +1,31 @@
+import { createReadStream, mkdirSync } from "node:fs";
+import { unlink } from "node:fs/promises";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import multer from "multer";
+import type { Response } from "express";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { User } from "../users/user.model.js";
 import { ChatConversation, ChatMessage } from "./chat.model.js";
+
+const CHAT_UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR ?? "storage/uploads", "chat");
+mkdirSync(CHAT_UPLOAD_DIR, { recursive: true });
+
+const ALLOWED_EXTS = [".pdf",".doc",".docx",".xls",".xlsx",".csv",".ppt",".pptx",".txt",".png",".jpg",".jpeg",".gif",".webp",".svg",".zip",".mp4",".mov"];
+
+export const chatUpload = multer({
+  storage: multer.diskStorage({
+    destination: CHAT_UPLOAD_DIR,
+    filename: (_req, _file, cb) => cb(null, randomBytes(24).toString("hex")),
+  }),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_EXTS.includes(ext)) return cb(new HttpError(400, `File type ${ext || "unknown"} not allowed`));
+    cb(null, true);
+  },
+});
 
 const TYPING_TTL_MS = 5000;
 
@@ -78,24 +102,56 @@ export async function getMessages(user: AuthUser, conversationId: string, before
   return messages.reverse();
 }
 
-export async function sendMessage(user: AuthUser, conversationId: string, text: string) {
+export async function sendMessage(user: AuthUser, conversationId: string, text: string, attachments?: { fileName: string; mimeType: string; size: number; storageKey: string }[]) {
   const conv = await ChatConversation.findOne({ _id: conversationId, orgId: user.orgId });
   if (!conv) throw new HttpError(404, "Conversation not found");
   assertMember(conv, user.id);
-  if (!text?.trim()) throw new HttpError(400, "Message cannot be empty");
+  if (!text?.trim() && (!attachments || attachments.length === 0)) throw new HttpError(400, "Message cannot be empty");
 
-  // mark sender as not typing
   conv.typing?.delete(user.id);
   const msg = await ChatMessage.create({
     conversationId,
     orgId: user.orgId,
     senderId: user.id,
-    text: text.trim(),
+    text: text?.trim() ?? "",
+    attachments: attachments ?? [],
     seenBy: [user.id],
   });
   conv.lastMessageAt = new Date();
   await conv.save();
   return ChatMessage.findById(msg._id).populate("senderId", "name email").lean();
+}
+
+export async function uploadChatFile(user: AuthUser, conversationId: string, file: Express.Multer.File) {
+  const conv = await ChatConversation.findOne({ _id: conversationId, orgId: user.orgId }).lean();
+  if (!conv) {
+    await unlink(file.path).catch(() => {});
+    throw new HttpError(404, "Conversation not found");
+  }
+  assertMember(conv, user.id);
+  return {
+    fileName: path.basename(file.originalname).replace(/[^\w.\- ]/g, "_"),
+    mimeType: file.mimetype,
+    size: file.size,
+    storageKey: file.filename,
+  };
+}
+
+export async function serveChatFile(user: AuthUser, conversationId: string, attachmentId: string, res: Response) {
+  const conv = await ChatConversation.findOne({ _id: conversationId, orgId: user.orgId }).lean();
+  if (!conv) throw new HttpError(404, "Conversation not found");
+  assertMember(conv, user.id);
+
+  const msg = await ChatMessage.findOne({ conversationId, "attachments._id": attachmentId }).select("+attachments.storageKey").lean();
+  if (!msg) throw new HttpError(404, "File not found");
+
+  const att = (msg.attachments as any[]).find((a: any) => a._id.toString() === attachmentId);
+  if (!att) throw new HttpError(404, "File not found");
+
+  const filePath = path.join(CHAT_UPLOAD_DIR, att.storageKey);
+  res.setHeader("Content-Type", att.mimeType || "application/octet-stream");
+  res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(att.fileName)}"`);
+  createReadStream(filePath).pipe(res);
 }
 
 export async function markSeen(user: AuthUser, conversationId: string) {
@@ -145,17 +201,11 @@ export async function poll(user: AuthUser, conversationId: string, since: string
   }).select("_id seenBy").lean();
 
   const typerIds = activeTypers(conv, user.id);
-  const memberMap = new Map((conv.memberIds as any[]).map((m: any) => [m.toString(), m.toString()]));
-
-  // resolve typer names from conv members
-  const typerNames: string[] = [];
-  for (const id of typerIds) typerNames.push(id);
 
   return {
     messages,
     seenUpdates: myRecent,
     typingUserIds: typerIds,
-    // populated names come from conv — client resolves from memberIds it already has
   };
 }
 

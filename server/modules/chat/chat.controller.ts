@@ -18,7 +18,17 @@ export async function getMessages(req: Request, res: Response) {
 }
 
 export async function sendMessage(req: Request, res: Response) {
-  res.status(201).json(await chatService.sendMessage(req.user!, String(req.params.convId), String(req.body.text)));
+  res.status(201).json(await chatService.sendMessage(req.user!, String(req.params.convId), String(req.body.text ?? ""), req.body.attachments));
+}
+
+export async function uploadFile(req: Request, res: Response) {
+  const file = req.file;
+  if (!file) { res.status(400).json({ message: "File is required" }); return; }
+  res.json(await chatService.uploadChatFile(req.user!, String(req.params.convId), file));
+}
+
+export async function serveFile(req: Request, res: Response) {
+  await chatService.serveChatFile(req.user!, String(req.params.convId), String(req.params.attachmentId), res);
 }
 
 export async function markSeen(req: Request, res: Response) {

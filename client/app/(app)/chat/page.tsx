@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CheckCheck, Hash, MessageSquare, Plus, Search, Send, Users } from "lucide-react";
+import { Check, CheckCheck, FileText, Hash, Image, MessageSquare, Paperclip, Plus, Search, Send, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ErrorText, Field, Input, Modal, Spinner, cn } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -14,10 +14,12 @@ type Conversation = {
   _id: string; type: "direct" | "group"; name?: string;
   memberIds: Member[]; lastMessageAt: string;
 };
+type ChatAttachment = { _id: string; fileName: string; mimeType: string; size: number };
 type Message = {
   _id: string; text: string; createdAt: string;
   senderId: { _id: string; name: string } | string;
   seenBy: string[];
+  attachments?: ChatAttachment[];
 };
 type PollResult = {
   messages: Message[];
@@ -48,6 +50,18 @@ function getSenderId(msg: Message): string {
 }
 function getSenderName(msg: Message): string {
   return typeof msg.senderId === "object" ? msg.senderId.name : "Unknown";
+}
+
+type PendingFile = { file: File; storageKey?: string; uploading: boolean; error?: string };
+
+function formatBytes(b: number) {
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isImage(mimeType: string) {
+  return mimeType.startsWith("image/");
 }
 
 // ─── Avatar ──────────────────────────────────────────────────────────────────
@@ -92,11 +106,31 @@ function MessageBubble({ msg, conv, myId, showName }: { msg: Message; conv: Conv
           <span className="text-[11px] font-semibold text-muted px-1">{name}</span>
         )}
         <div className={cn(
-          "relative rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed shadow-xs",
+          "relative rounded-2xl text-[13.5px] leading-relaxed shadow-xs overflow-hidden",
           isMe ? "bg-[#f06a6a] text-white rounded-tr-sm" : "bg-surface-2 text-foreground rounded-tl-sm border border-border"
         )}>
-          {msg.text}
-          <div className={cn("flex items-center gap-0.5 mt-1 justify-end", isMe ? "opacity-100" : "hidden")}>
+          {/* Attachments */}
+          {(msg.attachments ?? []).map((att) => (
+            <a
+              key={att._id}
+              href={`/api/v1/chat/${conv._id}/files/${att._id}`}
+              target="_blank"
+              rel="noreferrer"
+              className={cn("flex items-center gap-2 px-3 py-2 border-b transition-opacity hover:opacity-80", isMe ? "border-white/20" : "border-border")}
+            >
+              {isImage(att.mimeType)
+                ? <Image className="size-4 shrink-0" />
+                : <FileText className="size-4 shrink-0" />}
+              <div className="min-w-0">
+                <div className="text-[12px] font-medium truncate max-w-[200px]">{att.fileName}</div>
+                <div className={cn("text-[10px]", isMe ? "text-white/60" : "text-muted")}>{formatBytes(att.size)}</div>
+              </div>
+            </a>
+          ))}
+          {/* Text */}
+          {msg.text && <div className="px-3.5 py-2">{msg.text}</div>}
+          {!msg.text && (msg.attachments ?? []).length === 0 && <div className="px-3.5 py-2 opacity-40 italic text-xs">Empty message</div>}
+          <div className={cn("flex items-center gap-0.5 pb-1.5 pr-2 justify-end", isMe ? "opacity-100" : "hidden")}>
             <span className="text-[10px] text-white/60">{time}</span>
             <Ticks msg={msg} conv={conv} myId={myId} />
           </div>
@@ -213,10 +247,18 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [typingNames, setTypingNames] = useState<string[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastTimestampRef = useRef<string>(new Date(0).toISOString());
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    };
+  }, []);
 
   // member name lookup
   const memberNameById = new Map(conv.memberIds.map(m => [m._id, m.name]));
@@ -281,13 +323,41 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
     typingTimerRef.current = setTimeout(() => { typingTimerRef.current = null; }, 2000);
   };
 
+  const pickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const entry: PendingFile = { file, uploading: true };
+    setPendingFiles(prev => [...prev, entry]);
+    const form = new FormData();
+    form.append("file", file);
+    api<{ storageKey: string; fileName: string; mimeType: string; size: number }>(`/chat/${conv._id}/upload`, { method: "POST", body: form as any })
+      .then((data) => {
+        setPendingFiles(prev => prev.map(p => p.file === file ? { ...p, uploading: false, storageKey: data.storageKey } : p));
+      })
+      .catch((err: any) => {
+        setPendingFiles(prev => prev.map(p => p.file === file ? { ...p, uploading: false, error: String(err?.message ?? "Upload failed") } : p));
+      });
+  };
+
+  const removePending = (file: File) => setPendingFiles(prev => prev.filter(p => p.file !== file));
+
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    const readyFiles = pendingFiles.filter(p => !p.uploading && !p.error && p.storageKey);
+    if (!t && readyFiles.length === 0) return;
+    if (sending || pendingFiles.some(p => p.uploading)) return;
     setSending(true);
     setText("");
+    setPendingFiles([]);
     try {
-      const msg = await api<Message>(`/chat/${conv._id}/messages`, { body: { text: t } });
+      const attachments = readyFiles.map(p => ({
+        fileName: p.file.name,
+        mimeType: p.file.type || "application/octet-stream",
+        size: p.file.size,
+        storageKey: p.storageKey!,
+      }));
+      const msg = await api<Message>(`/chat/${conv._id}/messages`, { body: { text: t, attachments } });
       lastTimestampRef.current = msg.createdAt;
       setMessages(prev => [...prev, msg]);
       setTypingNames([]);
@@ -337,7 +407,30 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
 
       {/* Input */}
       <div className="shrink-0 border-t border-border bg-surface px-4 py-3">
+        {/* Pending files strip */}
+        {pendingFiles.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {pendingFiles.map((p, i) => (
+              <div key={i} className={cn("flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px]", p.error ? "border-red-300 bg-red-50 text-red-600 dark:bg-red-950/30" : "border-border bg-surface-2")}>
+                {p.uploading
+                  ? <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  : p.error ? <X className="size-3 text-red-500" /> : <FileText className="size-3 text-muted" />}
+                <span className="max-w-[120px] truncate">{p.file.name}</span>
+                {!p.uploading && <button onClick={() => removePending(p.file)} className="ml-0.5 text-muted hover:text-foreground cursor-pointer"><X className="size-3" /></button>}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex items-end gap-2">
+          <input ref={fileInputRef} type="file" className="hidden" onChange={pickFile} />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-muted hover:text-foreground hover:bg-surface transition-colors cursor-pointer"
+            title="Attach file"
+          >
+            <Paperclip className="size-4" />
+          </button>
           <textarea
             ref={textareaRef}
             className="flex-1 min-h-[40px] max-h-32 resize-none rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-[13.5px] outline-none focus:border-[#f06a6a] focus:ring-1 focus:ring-[#f06a6a]/30 transition-all placeholder:text-muted"
@@ -349,13 +442,13 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
           />
           <button
             onClick={send}
-            disabled={!text.trim() || sending}
+            disabled={((!text.trim() && pendingFiles.filter(p => p.storageKey).length === 0)) || sending || pendingFiles.some(p => p.uploading)}
             className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f06a6a] text-white hover:bg-[#d95c5c] disabled:opacity-40 transition-all cursor-pointer"
           >
             <Send className="size-4" />
           </button>
         </div>
-        <p className="mt-1 text-[10.5px] text-muted text-right">Enter to send · Shift+Enter for new line</p>
+        <p className="mt-1 text-[10.5px] text-muted text-right">Enter to send · Shift+Enter for new line · 📎 to attach files</p>
       </div>
     </div>
   );
