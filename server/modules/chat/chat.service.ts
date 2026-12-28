@@ -47,10 +47,23 @@ function activeTypers(conv: any, excludeUserId: string): string[] {
 }
 
 export async function listConversations(user: AuthUser) {
-  return ChatConversation.find({ orgId: user.orgId, memberIds: user.id })
+  const convs = await ChatConversation.find({ orgId: user.orgId, memberIds: user.id })
     .populate("memberIds", "name email")
     .sort({ lastMessageAt: -1 })
     .lean();
+
+  const convIds = convs.map((c: any) => c._id);
+  const lastMsgs = await ChatMessage.aggregate([
+    { $match: { conversationId: { $in: convIds } } },
+    { $sort: { createdAt: -1 } },
+    { $group: { _id: "$conversationId", text: { $first: "$text" }, hasAttachment: { $first: { $gt: [{ $size: "$attachments" }, 0] } } } },
+  ]);
+  const lastMsgMap = new Map(lastMsgs.map((m: any) => [m._id.toString(), m]));
+
+  return convs.map((c: any) => {
+    const lm = lastMsgMap.get(c._id.toString());
+    return { ...c, lastMessagePreview: lm ? (lm.text || (lm.hasAttachment ? "📎 Attachment" : "")) : "" };
+  });
 }
 
 export async function createDirectConversation(user: AuthUser, targetUserId: string) {

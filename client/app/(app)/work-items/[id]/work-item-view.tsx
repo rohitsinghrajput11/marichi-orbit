@@ -365,7 +365,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-muted">
-        <button onClick={() => router.back()} className="flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer" title="Go back">
+        <button onClick={() => window.history.length > 1 ? router.back() : router.push("/projects")} className="flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer" title="Go back">
           <ArrowLeft className="size-3.5" />
           <span className="text-xs">Back</span>
         </button>

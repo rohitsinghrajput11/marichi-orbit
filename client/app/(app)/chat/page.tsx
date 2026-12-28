@@ -12,7 +12,7 @@ type OrgUser  = { _id: string; name: string; email: string };
 type Member   = { _id: string; name: string; email?: string };
 type Conversation = {
   _id: string; type: "direct" | "group"; name?: string;
-  memberIds: Member[]; lastMessageAt: string;
+  memberIds: Member[]; lastMessageAt: string; lastMessagePreview?: string;
 };
 type ChatAttachment = { _id: string; fileName: string; mimeType: string; size: number };
 type Message = {
@@ -116,15 +116,24 @@ function MessageBubble({ msg, conv, myId, showName }: { msg: Message; conv: Conv
               href={`/api/v1/chat/${conv._id}/files/${att._id}`}
               target="_blank"
               rel="noreferrer"
-              className={cn("flex items-center gap-2 px-3 py-2 border-b transition-opacity hover:opacity-80", isMe ? "border-white/20" : "border-border")}
+              className={cn("block border-b transition-opacity hover:opacity-90", isMe ? "border-white/20" : "border-border")}
             >
-              {isImage(att.mimeType)
-                ? <Image className="size-4 shrink-0" />
-                : <FileText className="size-4 shrink-0" />}
-              <div className="min-w-0">
-                <div className="text-[12px] font-medium truncate max-w-[200px]">{att.fileName}</div>
-                <div className={cn("text-[10px]", isMe ? "text-white/60" : "text-muted")}>{formatBytes(att.size)}</div>
-              </div>
+              {isImage(att.mimeType) ? (
+                <img
+                  src={`/api/v1/chat/${conv._id}/files/${att._id}`}
+                  alt={att.fileName}
+                  className="max-w-[260px] max-h-[200px] object-cover rounded-t-2xl"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="flex items-center gap-2 px-3 py-2">
+                  <FileText className="size-4 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium truncate max-w-[200px]">{att.fileName}</div>
+                    <div className={cn("text-[10px]", isMe ? "text-white/60" : "text-muted")}>{formatBytes(att.size)}</div>
+                  </div>
+                </div>
+              )}
             </a>
           ))}
           {/* Text */}
@@ -268,6 +277,7 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
     setMessages([]);
     setLoading(true);
     setText("");
+    setPendingFiles([]);
     lastTimestampRef.current = new Date(0).toISOString();
     api<Message[]>(`/chat/${conv._id}/messages`).then(msgs => {
       setMessages(msgs);
@@ -468,7 +478,9 @@ function ConvItem({ conv, myId, active, onClick }: { conv: Conversation; myId: s
       }
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-semibold truncate">{name}</div>
-        <div className="text-[11px] text-muted truncate">{convSubtitle(conv, myId)}</div>
+        <div className="text-[11px] text-muted truncate">
+          {conv.lastMessagePreview || convSubtitle(conv, myId)}
+        </div>
       </div>
     </button>
   );
