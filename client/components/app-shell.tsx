@@ -5,7 +5,7 @@ import { registerWorker } from "@/lib/push";
 import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, MessageSquare, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
@@ -133,6 +133,34 @@ function UserMenu({
   );
 }
 
+type ChatToast = { from: string; text: string; conversationId: string; id: number };
+
+function ChatToastBanner({ toast, onDismiss }: { toast: ChatToast; onDismiss: () => void }) {
+  const router = useRouter();
+  useEffect(() => {
+    const t = setTimeout(onDismiss, 6000);
+    return () => clearTimeout(t);
+  }, [onDismiss]);
+  return (
+    <div className="animate-rise pointer-events-auto flex max-w-sm items-start gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-pop">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f06a6a]/10">
+        <MessageSquare className="size-4 text-[#f06a6a]" />
+      </span>
+      <button
+        type="button"
+        className="min-w-0 flex-1 text-left"
+        onClick={() => { router.push("/chat"); onDismiss(); }}
+      >
+        <div className="text-[12.5px] font-semibold text-foreground truncate">{toast.from}</div>
+        <div className="mt-0.5 text-xs text-muted line-clamp-2">{toast.text || "Sent you a message"}</div>
+      </button>
+      <button type="button" onClick={onDismiss} className="shrink-0 text-muted hover:text-foreground transition-colors">
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, loading, can, logout } = useAuth();
   const router = useRouter();
@@ -145,6 +173,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
   const [unread, setUnread] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
+  const [chatToasts, setChatToasts] = useState<ChatToast[]>([]);
+  const chatToastIdRef = useRef(0);
+  const prevChatUnreadRef = useRef<number | null>(null);
+  const dismissToast = useCallback((id: number) => setChatToasts((ts) => ts.filter((t) => t.id !== id)), []);
   const [search, setSearch] = useState("");
   const [quickProject, setQuickProject] = useState<Project | null>(null);
   const [projectsList, setProjectsList] = useState<Project[]>([]);
@@ -171,14 +203,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         .catch(() => {});
     load();
     const id = setInterval(load, 60_000);
-    return () => clearInterval(id);
+    window.addEventListener("notification-read", load);
+    window.addEventListener("notification-trashed", load);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("notification-read", load);
+      window.removeEventListener("notification-trashed", load);
+    };
   }, [me, pathname]);
 
   useEffect(() => {
     if (!me || me.user.isExternal) return;
     const load = () =>
-      api<{ unread: number }>("/chat/unread")
-        .then((r) => setChatUnread(r.unread))
+      api<{ unread: number; latest: { from: string; text: string; conversationId: string } | null }>("/chat/unread")
+        .then((r) => {
+          setChatUnread(r.unread);
+          const prev = prevChatUnreadRef.current;
+          prevChatUnreadRef.current = r.unread;
+          if (prev !== null && r.unread > prev && r.latest && !pathname.startsWith("/chat")) {
+            const id = ++chatToastIdRef.current;
+            setChatToasts((ts) => [...ts.slice(-2), { ...r.latest!, id }]);
+          }
+        })
         .catch(() => {});
     load();
     const id = setInterval(load, 10_000);
@@ -586,6 +632,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             window.dispatchEvent(new Event(ITEMS_CHANGED));
           }}
         />
+      )}
+
+      {chatToasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-5 right-5 z-[100] flex flex-col gap-2">
+          {chatToasts.map((t) => (
+            <ChatToastBanner key={t.id} toast={t} onDismiss={() => dismissToast(t.id)} />
+          ))}
+        </div>
       )}
     </div>
   );

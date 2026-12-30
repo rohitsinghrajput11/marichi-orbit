@@ -269,23 +269,26 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
     };
   }, []);
 
-  // member name lookup
-  const memberNameById = new Map(conv.memberIds.map(m => [m._id, m.name]));
+  // member name lookup — keep in a ref so the polling effect always reads the latest
+  const memberNameByIdRef = useRef(new Map(conv.memberIds.map(m => [m._id, m.name])));
+  memberNameByIdRef.current = new Map(conv.memberIds.map(m => [m._id, m.name]));
 
   // load initial messages
   useEffect(() => {
+    let cancelled = false;
     setMessages([]);
     setLoading(true);
     setText("");
     setPendingFiles([]);
     lastTimestampRef.current = new Date(0).toISOString();
     api<Message[]>(`/chat/${conv._id}/messages`).then(msgs => {
+      if (cancelled) return;
       setMessages(msgs);
       if (msgs.length) lastTimestampRef.current = msgs[msgs.length - 1]!.createdAt;
       setLoading(false);
-      // mark seen
       api(`/chat/${conv._id}/seen`, { method: "POST" }).catch(() => {});
-    });
+    }).catch(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [conv._id]);
 
   // scroll to bottom on new messages
@@ -314,7 +317,7 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
           }));
         }
         // typing
-        const names = result.typingUserIds.map(id => memberNameById.get(id) ?? "Someone").filter(Boolean);
+        const names = result.typingUserIds.map(id => memberNameByIdRef.current.get(id) ?? "Someone").filter(Boolean);
         setTypingNames(names);
       } catch {}
     }, 3000);
@@ -371,6 +374,10 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
       lastTimestampRef.current = msg.createdAt;
       setMessages(prev => [...prev, msg]);
       setTypingNames([]);
+    } catch {
+      // restore content so user doesn't lose their message
+      setText(t);
+      setPendingFiles(readyFiles);
     } finally {
       setSending(false);
       textareaRef.current?.focus();

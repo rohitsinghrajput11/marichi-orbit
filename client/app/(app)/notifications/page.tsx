@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, PageHeader, Spinner, cn, formatDateTime } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Modal, PageHeader, Spinner, cn, formatDateTime } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAction, useApi } from "@/lib/use-api";
 import type { Notification } from "@/lib/types";
@@ -27,17 +27,21 @@ export default function NotificationsPage() {
   const action = useAction();
   const leaveAction = useAction();
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
+  const [declineTarget, setDeclineTarget] = useState<{ leaveId: string; notifId: string } | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
 
   const markRead = (n: Notification) => {
     if (n.isRead || !data) return;
     setData({ ...data, items: data.items.map((i) => (i._id === n._id ? { ...i, isRead: true } : i)), unread: Math.max(0, (data.unread ?? 1) - 1) });
     api(`/notifications/${n._id}/read`, { method: "POST" }).catch(() => { });
+    window.dispatchEvent(new CustomEvent("notification-read"));
   };
 
   const markAll = () =>
     action.run(async () => {
       await api("/notifications/read-all", { method: "POST" });
       await reload();
+      window.dispatchEvent(new CustomEvent("notification-read"));
     });
 
   const deleteNotification = (n: Notification) =>
@@ -47,18 +51,29 @@ export default function NotificationsPage() {
       window.dispatchEvent(new CustomEvent("notification-trashed"));
     });
 
-  const handleLeaveDecision = (leaveId: string, decision: "approved" | "rejected", notifId: string) =>
+  const handleLeaveDecision = (leaveId: string, decision: "approved" | "rejected", notifId: string) => {
+    if (decision === "rejected") {
+      setDeclineNote("");
+      setDeclineTarget({ leaveId, notifId });
+      return;
+    }
     leaveAction.run(async () => {
-      let note: string | undefined;
-      if (decision === "rejected") {
-        const input = prompt("Reason for declining (optional):");
-        if (input === null) return;
-        note = input || undefined;
-      }
-      await api(`/leave/${leaveId}/decision`, { body: { decision, note } });
+      await api(`/leave/${leaveId}/decision`, { body: { decision } });
       await api(`/notifications/${notifId}/read`, { method: "POST" });
       await reload();
     });
+  };
+
+  const submitDecline = () => {
+    if (!declineTarget) return;
+    const { leaveId, notifId } = declineTarget;
+    setDeclineTarget(null);
+    leaveAction.run(async () => {
+      await api(`/leave/${leaveId}/decision`, { body: { decision: "rejected", note: declineNote.trim() || undefined } });
+      await api(`/notifications/${notifId}/read`, { method: "POST" });
+      await reload();
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -154,6 +169,29 @@ export default function NotificationsPage() {
             Next
           </Button>
         </div>
+      )}
+
+      {declineTarget && (
+        <Modal open onClose={() => setDeclineTarget(null)} title="Decline leave request">
+          <div className="space-y-4">
+            <p className="text-sm text-muted">Optionally provide a reason for declining:</p>
+            <textarea
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/40 resize-none"
+              rows={3}
+              placeholder="Reason (optional)…"
+              value={declineNote}
+              onChange={(e) => setDeclineNote(e.target.value)}
+              autoFocus
+            />
+            <ErrorText error={leaveAction.error} />
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeclineTarget(null)}>Cancel</Button>
+              <Button variant="ghost" className="text-danger" disabled={leaveAction.busy} onClick={submitDecline}>
+                {leaveAction.busy ? "Declining…" : "Decline leave"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

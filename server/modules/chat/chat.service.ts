@@ -7,6 +7,7 @@ import type { Response } from "express";
 import type { AuthUser } from "../../middleware/auth.middleware.js";
 import { HttpError } from "../../middleware/error.middleware.js";
 import { User } from "../users/user.model.js";
+import { sendPush } from "../push/push.service.js";
 import { ChatConversation, ChatMessage } from "./chat.model.js";
 
 const CHAT_UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR ?? "storage/uploads", "chat");
@@ -105,7 +106,7 @@ export async function getMessages(user: AuthUser, conversationId: string, before
 
   // mark all fetched messages (not sent by me) as seen
   const unread = messages.filter((m) => {
-    const sid = typeof m.senderId === "object" ? (m.senderId as any)._id.toString() : m.senderId.toString();
+    const sid = typeof m.senderId === "object" ? (m.senderId as any)._id.toString() : String(m.senderId);
     return sid !== user.id && !((m.seenBy ?? []) as any[]).map((s: any) => s.toString()).includes(user.id);
   }).map((m) => m._id);
   if (unread.length) {
@@ -132,6 +133,14 @@ export async function sendMessage(user: AuthUser, conversationId: string, text: 
   });
   conv.lastMessageAt = new Date();
   await conv.save();
+
+  // push notification to other members (fire-and-forget)
+  const otherIds = (conv.memberIds ?? []).filter((id) => id.toString() !== user.id).map((id) => id.toString());
+  if (otherIds.length) {
+    const preview = text?.trim() || (attachments?.length ? "Sent an attachment" : "");
+    sendPush(otherIds, { title: user.name ?? "New message", body: preview.slice(0, 120) || undefined, url: "/chat", tag: `chat-${conversationId}` }).catch(() => {});
+  }
+
   return ChatMessage.findById(msg._id).populate("senderId", "name email").lean();
 }
 
@@ -199,7 +208,7 @@ export async function poll(user: AuthUser, conversationId: string, since: string
 
   // mark new incoming messages as seen (chat window is open)
   const incoming = messages.filter((m) => {
-    const sid = typeof m.senderId === "object" ? (m.senderId as any)._id.toString() : m.senderId.toString();
+    const sid = typeof m.senderId === "object" ? (m.senderId as any)._id.toString() : String(m.senderId);
     return sid !== user.id;
   }).map((m) => m._id);
   if (incoming.length) {
@@ -232,10 +241,16 @@ export async function listOrgUsers(user: AuthUser) {
 export async function getUnreadCount(user: AuthUser) {
   const convs = await ChatConversation.find({ orgId: user.orgId, memberIds: user.id }).select("_id").lean();
   const convIds = convs.map((c) => c._id);
-  const count = await ChatMessage.countDocuments({
-    conversationId: { $in: convIds },
-    senderId: { $ne: user.id },
-    seenBy: { $ne: user.id },
-  });
-  return { unread: count };
+  const filter = { conversationId: { $in: convIds }, senderId: { $ne: user.id }, seenBy: { $ne: user.id } };
+  const [count, latest] = await Promise.all([
+    ChatMessage.countDocuments(filter),
+    ChatMessage.findOne(filter).sort({ createdAt: -1 }).select("senderId text conversationId attachments").lean(),
+  ]);
+  let latestMsg: { from: string; text: string; conversationId: string } | null = null;
+  if (latest) {
+    const sender = await User.findById(latest.senderId).select("name").lean();
+    const preview = latest.text?.trim() || (latest.attachments?.length ? "Sent an attachment" : "");
+    latestMsg = { from: sender?.name ?? "Someone", text: preview, conversationId: latest.conversationId.toString() };
+  }
+  return { unread: count, latest: latestMsg };
 }

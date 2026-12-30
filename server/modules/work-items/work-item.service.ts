@@ -887,9 +887,9 @@ export async function xlsxRows(base64: string) {
 function normalizeDate(raw: string): string {
   const s = raw.trim();
   const ddmm = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (ddmm) return `${ddmm[3]}-${ddmm[2].padStart(2, "0")}-${ddmm[1].padStart(2, "0")}`;
+  if (ddmm) return `${ddmm[3]!}-${ddmm[2]!.padStart(2, "0")}-${ddmm[1]!.padStart(2, "0")}`;
   const yyyySlash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
-  if (yyyySlash) return `${yyyySlash[1]}-${yyyySlash[2].padStart(2, "0")}-${yyyySlash[3].padStart(2, "0")}`;
+  if (yyyySlash) return `${yyyySlash[1]!}-${yyyySlash[2]!.padStart(2, "0")}-${yyyySlash[3]!.padStart(2, "0")}`;
   return s;
 }
 
