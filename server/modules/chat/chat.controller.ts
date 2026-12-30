@@ -51,3 +51,13 @@ export async function listUsers(req: Request, res: Response) {
 export async function getUnread(req: Request, res: Response) {
   res.json(await chatService.getUnreadCount(req.user!));
 }
+
+export async function streamEvents(req: Request, res: Response) {
+  try {
+    await chatService.connectSse(req.user!, String(req.params.convId), res);
+  } catch (err: any) {
+    if (!res.headersSent) {
+      res.status(err.status ?? 500).json({ message: err.message ?? "SSE error" });
+    }
+  }
+}

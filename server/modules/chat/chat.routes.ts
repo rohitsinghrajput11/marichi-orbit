@@ -18,5 +18,6 @@ router.get("/:convId/files/:attachmentId", controller.serveFile);
 router.post("/:convId/seen", controller.markSeen);
 router.post("/:convId/typing", controller.setTyping);
 router.get("/:convId/poll", controller.pollMessages);
+router.get("/:convId/events", controller.streamEvents);
 
 export default router;

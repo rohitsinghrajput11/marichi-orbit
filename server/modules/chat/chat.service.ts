@@ -30,6 +30,45 @@ export const chatUpload = multer({
 
 const TYPING_TTL_MS = 5000;
 
+// ─── SSE registry ─────────────────────────────────────────────────────────────
+interface SseClient { userId: string; res: Response }
+const sseMap = new Map<string, Set<SseClient>>();
+
+function broadcast(convId: string, senderId: string, event: string, data: object) {
+  const clients = sseMap.get(convId);
+  if (!clients?.size) return;
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of clients) {
+    if (c.userId !== senderId) {
+      try { c.res.write(payload); } catch {}
+    }
+  }
+}
+
+export async function connectSse(user: AuthUser, conversationId: string, res: Response) {
+  const conv = await ChatConversation.findOne({ _id: conversationId, orgId: user.orgId }).lean();
+  if (!conv) throw new HttpError(404, "Conversation not found");
+  assertMember(conv, user.id);
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+  res.write("event: connected\ndata: {}\n\n");
+
+  const client: SseClient = { userId: user.id, res };
+  if (!sseMap.has(conversationId)) sseMap.set(conversationId, new Set());
+  sseMap.get(conversationId)!.add(client);
+
+  const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 20_000);
+  res.on("close", () => {
+    clearInterval(ping);
+    const s = sseMap.get(conversationId);
+    if (s) { s.delete(client); if (!s.size) sseMap.delete(conversationId); }
+  });
+}
+
 function assertMember(conv: any, userId: string) {
   const ids = (conv.memberIds ?? []).map((id: any) => id.toString());
   if (!ids.includes(userId)) throw new HttpError(403, "Not a member of this conversation");
@@ -133,6 +172,7 @@ export async function sendMessage(user: AuthUser, conversationId: string, text: 
   });
   conv.lastMessageAt = new Date();
   await conv.save();
+  broadcast(conversationId, user.id, "msg", { _id: String(msg!._id) });
 
   // push notification to other members (fire-and-forget)
   const otherIds = (conv.memberIds ?? []).filter((id) => id.toString() !== user.id).map((id) => id.toString());
@@ -193,6 +233,7 @@ export async function setTyping(user: AuthUser, conversationId: string) {
   assertMember(conv, user.id);
   conv.typing?.set(user.id, new Date());
   await conv.save();
+  broadcast(conversationId, user.id, "typing", { userId: user.id, name: user.name ?? "Someone" });
   return { ok: true };
 }
 

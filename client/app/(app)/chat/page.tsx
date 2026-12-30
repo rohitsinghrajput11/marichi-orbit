@@ -262,6 +262,7 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sseConnectedRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -296,7 +297,61 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typingNames.length]);
 
-  // poll for new messages + seen updates + typing
+  // SSE — real-time typing and new message signals
+  useEffect(() => {
+    if (loading) return;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const typingByUser = new Map<string, string>();
+
+    const updateTyping = () => setTypingNames(Array.from(typingByUser.values()));
+
+    const es = new EventSource(`/api/v1/chat/${conv._id}/events`, { withCredentials: true });
+
+    es.addEventListener("connected", () => { sseConnectedRef.current = true; });
+
+    es.addEventListener("typing", (e: MessageEvent) => {
+      const { userId, name } = JSON.parse(e.data) as { userId: string; name: string };
+      typingByUser.set(userId, name);
+      updateTyping();
+      const existing = timers.get(userId);
+      if (existing) clearTimeout(existing);
+      timers.set(userId, setTimeout(() => {
+        typingByUser.delete(userId);
+        timers.delete(userId);
+        updateTyping();
+      }, 5500));
+    });
+
+    es.addEventListener("msg", () => {
+      api<PollResult>(`/chat/${conv._id}/poll`, { query: { since: lastTimestampRef.current } })
+        .then(result => {
+          if (result.messages.length) {
+            lastTimestampRef.current = result.messages[result.messages.length - 1]!.createdAt;
+            setMessages(prev => {
+              const ids = new Set(prev.map(m => m._id));
+              return [...prev, ...result.messages.filter(m => !ids.has(m._id))];
+            });
+          }
+          if (result.seenUpdates.length) {
+            setMessages(prev => prev.map(m => {
+              const upd = result.seenUpdates.find(u => u._id === m._id);
+              return upd ? { ...m, seenBy: upd.seenBy } : m;
+            }));
+          }
+        })
+        .catch(() => {});
+    });
+
+    es.onerror = () => { sseConnectedRef.current = false; };
+
+    return () => {
+      es.close();
+      sseConnectedRef.current = false;
+      for (const t of timers.values()) clearTimeout(t);
+    };
+  }, [conv._id, loading]);
+
+  // fallback poll every 10s — covers seenBy ticks and typing when SSE is down
   useEffect(() => {
     if (loading) return;
     const id = setInterval(async () => {
@@ -309,18 +364,19 @@ function ChatWindow({ conv, myId }: { conv: Conversation; myId: string }) {
             return [...prev, ...result.messages.filter(m => !ids.has(m._id))];
           });
         }
-        // update seenBy on our own messages
         if (result.seenUpdates.length > 0) {
           setMessages(prev => prev.map(m => {
             const upd = result.seenUpdates.find(u => u._id === m._id);
             return upd ? { ...m, seenBy: upd.seenBy } : m;
           }));
         }
-        // typing
-        const names = result.typingUserIds.map(id => memberNameByIdRef.current.get(id) ?? "Someone").filter(Boolean);
-        setTypingNames(names);
+        // typing only matters as fallback when SSE is disconnected
+        if (!sseConnectedRef.current) {
+          const names = result.typingUserIds.map(id => memberNameByIdRef.current.get(id) ?? "Someone").filter(Boolean);
+          setTypingNames(names);
+        }
       } catch {}
-    }, 3000);
+    }, 10_000);
     return () => clearInterval(id);
   }, [conv._id, loading]);
 
