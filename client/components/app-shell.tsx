@@ -1,6 +1,7 @@
 "use client";
 
 import { QuickAdd } from "@/components/quick-add";
+import { ToastContainer } from "@/components/ui";
 import { registerWorker } from "@/lib/push";
 import { FileSignature, CalendarOff, Activity, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, Clock3, FolderKanban, Gauge, Home, LayoutTemplate, LogOut, Menu, MessageSquare, Moon, PackageCheck, Plus, ScrollText, Search, Settings, ShieldCheck, Sparkles, Sun, Users, UsersRound, Wallet, X, Trash2, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -210,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("notification-read", load);
       window.removeEventListener("notification-trashed", load);
     };
-  }, [me, pathname]);
+  }, [me]);
 
   useEffect(() => {
     if (!me || me.user.isExternal) return;
@@ -220,7 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           setChatUnread(r.unread);
           const prev = prevChatUnreadRef.current;
           prevChatUnreadRef.current = r.unread;
-          if (prev !== null && r.unread > prev && r.latest && !pathname.startsWith("/chat")) {
+          if (prev !== null && r.unread > prev && r.latest && !window.location.pathname.startsWith("/chat")) {
             const id = ++chatToastIdRef.current;
             setChatToasts((ts) => [...ts.slice(-2), { ...r.latest!, id }]);
           }
@@ -229,7 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     load();
     const id = setInterval(load, 10_000);
     return () => clearInterval(id);
-  }, [me, pathname]);
+  }, [me]);
 
   useEffect(() => {
     if (!me) return;
@@ -641,6 +642,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </div>
       )}
+      <ToastContainer />
     </div>
   );
 }

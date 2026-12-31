@@ -381,7 +381,6 @@ function ProjectMini() {
 
 function AiTeammatesWidget() {
   const [activeAgent, setActiveAgent] = useState("Beacon");
-  const [response, setResponse] = useState<string | null>(null);
 
   const agents = [
     { name: "Beacon", role: "Work Graph Copilot", component: BeaconMini, tag: "Copilot" },
@@ -390,10 +389,6 @@ function AiTeammatesWidget() {
     { name: "Compliance Manager", role: "Audit Guard", component: ComplianceMini, tag: "Compliance" },
     { name: "Project Manager", role: "Sprint Operations", component: ProjectMini, tag: "Sprints" },
   ];
-
-  const handleAsk = (_query: string) => {
-    setResponse("__coming_soon__");
-  };
 
   const currentAgent = agents.find((a) => a.name === activeAgent) ?? agents[0];
   const AgentIcon = currentAgent.component;
@@ -422,10 +417,7 @@ function AiTeammatesWidget() {
             <button
               key={ag.name}
               type="button"
-              onClick={() => {
-                setActiveAgent(ag.name);
-                setResponse(null);
-              }}
+              onClick={() => setActiveAgent(ag.name)}
               className={cn(
                 "rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                 activeAgent === ag.name
@@ -439,37 +431,8 @@ function AiTeammatesWidget() {
         </div>
       </div>
 
-      <div className="mt-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted font-medium">Quick prompts:</span>
-          <button
-            type="button"
-            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
-            onClick={() => handleAsk("Check active blockers")}
-          >
-            Check active blockers
-          </button>
-          <button
-            type="button"
-            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
-            onClick={() => handleAsk("Summarize client deliverables")}
-          >
-            Summarize client deliverables
-          </button>
-          <button
-            type="button"
-            className="rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-medium text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
-            onClick={() => handleAsk("Analyze sprint velocity")}
-          >
-            Analyze sprint velocity
-          </button>
-        </div>
-
-        {response === "__coming_soon__" && (
-          <div className="mt-3.5 rounded-2xl border border-border bg-surface-2/60 p-4 text-xs leading-relaxed text-muted">
-            <p className="text-[12.5px]">AI Teammates are coming soon. This feature is not yet connected to a live backend.</p>
-          </div>
-        )}
+      <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface-2/40 px-4 py-3.5 text-xs text-muted leading-relaxed">
+        <span className="font-semibold text-foreground/70">Coming soon.</span> AI Teammates will be able to surface blockers, summarize deliverables, and flag at-risk work directly from your project graph.
       </div>
     </Card>
   );

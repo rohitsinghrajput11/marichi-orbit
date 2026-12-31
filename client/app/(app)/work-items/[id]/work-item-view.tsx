@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronDown, Play, SmilePlus, X } from "lucide-react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cn, formatDate, formatDateTime, labelize, localToday, toDateInput } from "@/components/ui";
+import { Badge, Button, Card, ConfirmModal, Empty, ErrorText, Field, Input, InputModal, Modal, Select, Spinner, Tabs, Textarea, cn, formatDate, formatDateTime, labelize, localToday, toast, toDateInput } from "@/components/ui";
 import { api, download, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -297,6 +297,8 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const [moving, setMoving] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState("");
+  const [rejectingDeliverable, setRejectingDeliverable] = useState(false);
+  const [archiveConfirm, setArchiveConfirm] = useState(false);
   const reviews = useApi<Review[]>(item?.type === "deliverable" ? `/deliverables/${id}/reviews` : null);
   const clients = useApi<{ _id: string; name: string }[]>(item ? "/clients" : null);
 
@@ -308,13 +310,19 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
   const readOnly = archived || (external && item.type !== "client_request");
   const awaitingClient = external && item.type === "deliverable" && item.status === "submitted_to_client";
   const decide = (decision: "accepted" | "rejected") => {
-    const reason = decision === "rejected" ? prompt("What needs to change?") : undefined;
-    if (decision === "rejected" && !reason?.trim()) return;
+    if (decision === "rejected") { setRejectingDeliverable(true); return; }
     action.run(async () => {
-      await api(`/deliverables/${id}/decision`, { body: { decision, reason: reason?.trim() || undefined } });
+      await api(`/deliverables/${id}/decision`, { body: { decision } });
       await Promise.all([reload(), reviews.reload()]);
+      toast("Deliverable accepted");
     });
   };
+  const doReject = (reason: string) =>
+    action.run(async () => {
+      await api(`/deliverables/${id}/decision`, { body: { decision: "rejected", reason: reason.trim() || undefined } });
+      await Promise.all([reload(), reviews.reload()]);
+      toast("Feedback submitted");
+    });
   const watching = !!item.watcherIds?.some((w) => w === me?.user._id);
   const childTypes = CHILD_TYPES[item.type] ?? [];
 
@@ -359,7 +367,7 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
       ? []
       : archived
         ? [{ label: "Restore", onClick: () => post(`/work-items/${id}/restore`) }]
-        : [{ label: "Archive", onClick: () => confirm("Archive this item and its sub-items?") && post(`/work-items/${id}/archive`) }]),
+        : [{ label: "Archive", onClick: () => setArchiveConfirm(true) }]),
   ];
 
   return (
@@ -567,6 +575,24 @@ export function WorkItemView({ params }: { params: Promise<{ id: string }> }) {
           reload();
           reviews.reload();
         }}
+      />
+      <InputModal
+        open={rejectingDeliverable}
+        onClose={() => setRejectingDeliverable(false)}
+        onConfirm={doReject}
+        title="Request changes"
+        label="What needs to change?"
+        placeholder="Describe the changes required…"
+        confirmLabel="Submit feedback"
+      />
+      <ConfirmModal
+        open={archiveConfirm}
+        onClose={() => setArchiveConfirm(false)}
+        onConfirm={() => post(`/work-items/${id}/archive`)}
+        title="Archive work item"
+        message="Archive this item and all its sub-items? They will be hidden but not deleted."
+        confirmLabel="Archive"
+        danger
       />
     </div>
   );

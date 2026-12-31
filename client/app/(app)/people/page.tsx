@@ -500,19 +500,21 @@ export default function PeoplePage() {
           ))}
         </Table>
       )}
-      {data && data.total > LIMIT && (
+      {data && (
         <div className="mt-3 flex items-center justify-between text-xs text-muted">
           <span>
-            {data.total} people · page {page} of {pages}
+            {data.total} {data.total === 1 ? "person" : "people"}{data.total > LIMIT ? ` · page ${page} of ${pages}` : ""}
           </span>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
-            </Button>
-            <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              Next
-            </Button>
-          </div>
+          {data.total > LIMIT && (
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </Button>
+              <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                Next
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

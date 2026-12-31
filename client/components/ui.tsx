@@ -1,7 +1,42 @@
 "use client";
 
-import { Check, Inbox, Loader2, X, type LucideIcon } from "lucide-react";
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Check, CheckCircle2, Inbox, Loader2, X, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+
+// ─── Global toast ─────────────────────────────────────────────────────────────
+let _toastId = 0;
+export function toast(message: string, type: "success" | "error" | "info" = "success") {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("app:toast", { detail: { message, type } }));
+}
+
+type ToastEntry = { id: number; message: string; type: "success" | "error" | "info" };
+export function ToastContainer() {
+  const [toasts, setToasts] = useState<ToastEntry[]>([]);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { message, type } = (e as CustomEvent).detail as ToastEntry;
+      const id = ++_toastId;
+      setToasts((ts) => [...ts.slice(-3), { id, message, type }]);
+      setTimeout(() => setToasts((ts) => ts.filter((t) => t.id !== id)), 4000);
+    };
+    window.addEventListener("app:toast", handler);
+    return () => window.removeEventListener("app:toast", handler);
+  }, []);
+  if (!toasts.length) return null;
+  return (
+    <div className="pointer-events-none fixed bottom-5 left-1/2 z-[200] flex -translate-x-1/2 flex-col items-center gap-2">
+      {toasts.map((t) => (
+        <div key={t.id} className="animate-rise pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-border bg-surface px-4 py-2.5 text-[13px] font-medium shadow-pop">
+          {t.type === "success" && <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />}
+          {t.type === "error" && <X className="size-4 shrink-0 text-danger" />}
+          {t.type === "info" && <span className="size-2 shrink-0 rounded-full bg-blue-500" />}
+          <span>{t.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
@@ -183,6 +218,27 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
         <div className="px-6 py-5">{children}</div>
       </div>
     </div>
+  );
+}
+
+export function InputModal({ open, onClose, onConfirm, title, label, placeholder, defaultValue = "", confirmLabel = "Save" }: {
+  open: boolean; onClose: () => void; onConfirm: (value: string) => void;
+  title: string; label: string; placeholder?: string; defaultValue?: string; confirmLabel?: string;
+}) {
+  const [value, setValue] = useState(defaultValue);
+  useEffect(() => { if (open) setValue(defaultValue); }, [open, defaultValue]);
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) { onConfirm(value.trim()); onClose(); } }} className="space-y-4">
+        <Field label={label}>
+          <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button disabled={!value.trim()}>{confirmLabel}</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

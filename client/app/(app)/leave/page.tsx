@@ -2,7 +2,7 @@
 
 import { CalendarOff, Plus } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cn, formatDate, labelize, localToday } from "@/components/ui";
+import { Badge, Button, Card, ConfirmModal, Empty, ErrorText, Field, Input, InputModal, Modal, PageHeader, Select, Spinner, Textarea, cn, formatDate, labelize, localToday, toast } from "@/components/ui";
 import { api, type Paged } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { User } from "@/lib/types";
@@ -87,6 +87,8 @@ function RequestModal({ onClose, onDone }: { onClose: () => void; onDone: () => 
 function LeaveRow({ l, me, onAction, busy }: { l: Leave; me?: string; onAction: (path: string, body?: unknown) => void; busy: boolean }) {
   const mine = l.userId._id === me;
   const range = l.from.slice(0, 10) === l.to.slice(0, 10) ? formatDate(l.from) : `${formatDate(l.from)} – ${formatDate(l.to)}`;
+  const [declining, setDeclining] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent">{l.userId.name.slice(0, 1).toUpperCase()}</div>
@@ -96,7 +98,7 @@ function LeaveRow({ l, me, onAction, busy }: { l: Leave; me?: string; onAction: 
         </div>
         <div className="text-xs text-muted">
           {range} · {l.halfDay ? "half day" : `${l.days ?? "?"} working day${l.days === 1 ? "" : "s"}`} · {labelize(l.type)}
-          {l.note ? ` · “${l.note}”` : ""}
+          {l.note ? ` · "${l.note}"` : ""}
         </div>
       </div>
       <Badge tone={TONE[l.status]}>{l.status}</Badge>
@@ -105,25 +107,34 @@ function LeaveRow({ l, me, onAction, busy }: { l: Leave; me?: string; onAction: 
           <Button size="sm" variant="accent" disabled={busy} onClick={() => onAction(`/leave/${l._id}/decision`, { decision: "approved" })}>
             Approve
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-danger"
-            disabled={busy}
-            onClick={() => {
-              const note = prompt("Reason for declining (optional):");
-              if (note !== null) onAction(`/leave/${l._id}/decision`, { decision: "rejected", note: note || undefined });
-            }}
-          >
+          <Button size="sm" variant="ghost" className="text-danger" disabled={busy} onClick={() => setDeclining(true)}>
             Decline
           </Button>
         </div>
       )}
       {mine && (l.status === "pending" || (l.status === "approved" && new Date(l.from) > new Date())) && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirm("Cancel this leave?") && onAction(`/leave/${l._id}/cancel`)}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setCancelling(true)}>
           Cancel
         </Button>
       )}
+      <InputModal
+        open={declining}
+        onClose={() => setDeclining(false)}
+        onConfirm={(note) => { onAction(`/leave/${l._id}/decision`, { decision: "rejected", note: note || undefined }); setDeclining(false); }}
+        title="Decline leave"
+        label="Reason (optional)"
+        placeholder="Why are you declining this request?"
+        confirmLabel="Decline"
+      />
+      <ConfirmModal
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        onConfirm={() => onAction(`/leave/${l._id}/cancel`)}
+        title="Cancel leave"
+        message="Cancel this leave request?"
+        confirmLabel="Yes, cancel"
+        danger
+      />
     </div>
   );
 }

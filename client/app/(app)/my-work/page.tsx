@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BlockerModal, type BlockerPayload } from "@/components/project/blocker-modal";
 import { CompleteClientModal, type CompleteClientPayload } from "@/components/project/complete-client-modal";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Spinner, TaskCheckbox, cn, formatDate } from "@/components/ui";
+import { Badge, Button, Card, ConfirmModal, Empty, ErrorText, Field, Input, InputModal, Modal, PageHeader, Select, Spinner, TaskCheckbox, cn, formatDate, toast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/use-api";
 import { WORK_ITEM_STATUSES, type WorkItem } from "@/lib/types";
@@ -132,6 +132,9 @@ export default function MyWorkPage() {
   const { data, error, loading, reload } = useApi<WorkItem[]>("/work-items/my-work", { includeDone });
   const [blockingItem, setBlockingItem] = useState<WorkItem | null>(null);
   const [completingItem, setCompletingItem] = useState<WorkItem | null>(null);
+  const [savingFilter, setSavingFilter] = useState(false);
+  const [confirmDeleteFilterId, setConfirmDeleteFilterId] = useState<string | null>(null);
+  const [confirmTimerSwitch, setConfirmTimerSwitch] = useState<WorkItem | null>(null);
   const clients = useApi<{ _id: string; name: string }[]>("/clients");
   const timer = useApi<Timer | null>("/time-logs/timer");
   const saved = useApi<SavedFilter[]>("/saved-views");
@@ -141,31 +144,35 @@ export default function MyWorkPage() {
     setFilters((f) => ({ ...f, ...patch }));
     setActiveSaved(null);
   };
-  const saveFilter = () => {
-    const name = prompt("Name this filter:", PRESETS.find((p) => p.value === filters.preset)?.label ?? "My filter");
-    if (!name) return;
+  const saveFilter = () => setSavingFilter(true);
+  const doSaveFilter = (name: string) =>
     action.run(async () => {
       const view = await api<SavedFilter>("/saved-views", { body: { name: name.slice(0, 100), filters: { preset: filters.preset, priority: filters.priority, project: filters.project } } });
       await saved.reload();
       setActiveSaved(view._id);
+      toast("Filter saved");
     });
-  };
   const removeSaved = (id: string) =>
     action.run(async () => {
       await api(`/saved-views/${id}`, { method: "DELETE" });
       if (activeSaved === id) setActiveSaved(null);
       await saved.reload();
+      toast("Filter deleted");
     });
   const action = useAction();
 
-  const startTimer = (item: WorkItem) =>
+  const doStartTimer = (item: WorkItem) =>
     action.run(async () => {
-      if (timer.data && !confirm(`Stop tracking ${timer.data.workItemId?.key ?? "the current task"} and switch? Stop it first to log its time.`)) return;
       if (timer.data) await api("/time-logs/timer/stop", { body: {} });
       await api("/time-logs/timer/start", { body: { workItemId: item._id } });
       await timer.reload();
       await reload();
+      toast("Timer started");
     });
+  const startTimer = (item: WorkItem) => {
+    if (timer.data) { setConfirmTimerSwitch(item); return; }
+    doStartTimer(item);
+  };
 
   const setStatus = (id: string, status: string, extra?: Record<string, unknown>) =>
     action.run(async () => {
@@ -277,7 +284,7 @@ export default function MyWorkPage() {
               >
                 {v.name}
               </button>
-              <button className="cursor-pointer opacity-60 hover:opacity-100" title="Delete filter" onClick={() => confirm(`Delete filter "${v.name}"?`) && removeSaved(v._id)}>
+              <button className="cursor-pointer opacity-60 hover:opacity-100" title="Delete filter" onClick={() => setConfirmDeleteFilterId(v._id)}>
                 <X className="size-3" />
               </button>
             </span>
@@ -410,6 +417,36 @@ export default function MyWorkPage() {
         onClose={() => setCompletingItem(null)}
         onConfirm={handleCompleteConfirm}
         busy={action.busy}
+      />
+
+      <InputModal
+        open={savingFilter}
+        onClose={() => setSavingFilter(false)}
+        onConfirm={doSaveFilter}
+        title="Save filter"
+        label="Filter name"
+        placeholder={PRESETS.find((p) => p.value === filters.preset)?.label ?? "My filter"}
+        defaultValue={PRESETS.find((p) => p.value === filters.preset)?.label ?? ""}
+        confirmLabel="Save filter"
+      />
+
+      <ConfirmModal
+        open={!!confirmDeleteFilterId}
+        onClose={() => setConfirmDeleteFilterId(null)}
+        onConfirm={() => { if (confirmDeleteFilterId) removeSaved(confirmDeleteFilterId); }}
+        title="Delete filter"
+        message={`Delete saved filter "${(saved.data ?? []).find((v) => v._id === confirmDeleteFilterId)?.name}"?`}
+        confirmLabel="Delete"
+        danger
+      />
+
+      <ConfirmModal
+        open={!!confirmTimerSwitch}
+        onClose={() => setConfirmTimerSwitch(null)}
+        onConfirm={() => { if (confirmTimerSwitch) doStartTimer(confirmTimerSwitch); }}
+        title="Switch timer"
+        message={`Stop tracking "${timer.data?.workItemId?.key ?? "current task"}" and start this one? The elapsed time will be logged.`}
+        confirmLabel="Switch"
       />
     </div>
   );

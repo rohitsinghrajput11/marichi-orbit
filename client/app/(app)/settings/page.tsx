@@ -6,7 +6,7 @@ import { BrandingSettings } from "@/components/settings/branding-settings";
 import { ChatSettings } from "@/components/settings/chat-settings";
 import { useState } from "react";
 import { QrCode } from "@/components/qr-code";
-import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Spinner, Tabs, Textarea, labelize, toDateInput } from "@/components/ui";
+import { Badge, Button, Card, ConfirmModal, ErrorText, Field, Input, PageHeader, Select, Spinner, Tabs, Textarea, labelize, toDateInput } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/use-api";
@@ -404,21 +404,29 @@ function MfaSection() {
 
 function SessionsSection() {
   const { busy, error, run } = useAction();
-  const logoutAll = () => {
-    if (!confirm("Sign out of every device, including this one?")) return;
+  const [confirm, setConfirm] = useState(false);
+  const logoutAll = () =>
     run(async () => {
       await api("/auth/logout-all", { method: "POST" });
       window.location.href = "/login";
     });
-  };
   return (
     <Section title="Sessions" description="Sign out everywhere if you think your account was accessed by someone else.">
       <div className="space-y-3">
         <ErrorText error={error} />
-        <Button variant="danger" disabled={busy} onClick={logoutAll}>
+        <Button variant="danger" disabled={busy} onClick={() => setConfirm(true)}>
           {busy ? "Signing out…" : "Log out all sessions"}
         </Button>
       </div>
+      <ConfirmModal
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={logoutAll}
+        title="Log out all sessions"
+        message="You will be signed out of every device, including this one, and redirected to the login page."
+        confirmLabel="Log out everywhere"
+        danger
+      />
     </Section>
   );
 }
