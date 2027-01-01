@@ -22,7 +22,7 @@ function clientOnly(user: AuthUser) {
 export async function home(user: AuthUser) {
   clientOnly(user);
   const client = await Client.findOne({ _id: user.clientId, orgId: user.orgId }).select("name companyName").lean();
-  const projects = await visibleProjects(user, { status: { $nin: ["archived", "cancelled", "draft"] } });
+  const projects = await visibleProjects(user, { status: { $nin: ["archived", "cancelled"] } });
   const code = (id: any) => rows.find((r) => r._id.toString() === id.toString())?.code;
   const rows: any[] = [];
   const awaitingReview: any[] = [];

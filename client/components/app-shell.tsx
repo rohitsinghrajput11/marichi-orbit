@@ -241,8 +241,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!me) return;
-    api<{ items: Project[] }>("/projects", { query: { limit: 6 } })
-      .then((res) => setProjectsList(res.items ?? []))
+    api<{ items: Project[] }>("/projects", { query: { limit: me.user.isExternal ? 20 : 6 } })
+      .then((res) => {
+        let items = res.items ?? [];
+        if (me.user.isExternal) items = items.filter((p) => p.status !== "cancelled").slice(0, 6);
+        setProjectsList(items);
+      })
       .catch(() => {});
   }, [me, pathname]);
 
